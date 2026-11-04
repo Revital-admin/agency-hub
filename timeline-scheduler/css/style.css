@@ -394,3 +394,10 @@
 .phase-remove-btn:hover { color: #ef4444; background: rgba(239, 68, 68, 0.08); }
 
 .add-phase-row { display: flex; justify-content: center; margin-top: 4px; padding-left: 56px; }
+
+.lifecycle-list { display: grid; gap: 6px; }
+.lifecycle-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md, 8px); cursor: pointer; }
+.lifecycle-item input { margin-top: 3px; }
+.lifecycle-item.done .lifecycle-name { text-decoration: line-through; color: var(--color-text-muted); }
+.lifecycle-name { font-size: 14px; }
+.lifecycle-owner { font-size: 12px; color: var(--color-text-muted); }

@@ -48,6 +48,8 @@ try {
   console.warn("CORS prevented parent access:", e);
 }
 
+// Must match LIFECYCLE_STAGES ids in timeline-scheduler/js/app.js.
+const LIFECYCLE_STAGE_IDS = ['lead','contract','handoff','onboarding','production','launch','ongoing','renewal'];
 const SANDBOX_NAME = "Quick Sandbox (One-Offs)";
 
 let revisionRecords = [];
@@ -412,6 +414,7 @@ function buildRows() {
       latestPulse, lowPulse,
       daysSinceReport, reportOverdue,
       phasesLateDays, phaseLate,
+      lifecycleDone: LIFECYCLE_STAGE_IDS.filter(id => client.lifecycle && client.lifecycle.done && client.lifecycle.done[id]).length,
       mtdHours: laborMTD.totalHours, mtdLaborCost: laborMTD.cost, missingRateHours: laborMTD.missingRateHours,
       monthlyBilling, margin
     };
@@ -546,7 +549,7 @@ function renderTable() {
     const tr = document.createElement('tr');
     tr.className = row.needsAttention ? 'row-attention' : '';
     tr.innerHTML = `
-      <td class="client-cell">${escHtml(row.name)}</td>
+      <td class="client-cell">${escHtml(row.name)}<br><span class="more-count" style="font-size:11px;color:var(--color-text-muted);">Lifecycle ${row.lifecycleDone}/${LIFECYCLE_STAGE_IDS.length}</span></td>
       <td>${healthBadgeHtml(row.healthRating)}</td>
       <td class="date-cell">${row.lastCheckinDate ? `${row.lastCheckinDate} (${row.daysSinceCheckin}d ago)` : 'Never'}</td>
       <td>${renewalCellHtml(row)}</td>

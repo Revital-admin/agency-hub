@@ -551,4 +551,19 @@ const SOP_PATCHES = [
       }
     ]
   },
+  {
+    id: "2026-11-inquiry-flow-v1",
+    ops: [
+      {
+        type: "prepend",
+        sopId: "sop-email-alias-filter-setup",
+        html: SOP_PATCH_NOTE(`
+<ul>
+<li><strong>A new-inquiry email to hello@ is not in the pipeline until someone adds it.</strong> Website bookings land on the Sales Pipeline Board by themselves; emails do not. Within one business day, open Sales Pipeline Board &rarr; <strong>+ Add Lead</strong>, enter the name, email and what they asked for, set Source to <em>Inbound email</em> (so it counts under Inbound in the win-rate table), and leave the stage at <em>New lead</em>. The board then syncs it to ClickUp and HubSpot on its own.</li>
+<li>Reply from hello@ (or the account manager) the same day, then book the discovery call; the booking attaches to that lead.</li>
+<li>Existing clients writing to hello@ go to clientcare@ instead; reply and forward them there.</li>
+</ul>`)
+      }
+    ]
+  },
 ];

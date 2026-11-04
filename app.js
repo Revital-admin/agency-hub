@@ -7236,7 +7236,11 @@ const CLIENT_FIELD_SECTIONS_MIRROR = {
   // clientRequests: revision / content requests submitted from the client's
   // portal forms (submitClientRequest in portal/js/app.js). Same section as
   // the pulse feedback - what the client actually asked for.
-  clientRequests: "account-ops"
+  clientRequests: "account-ops",
+  // lifecycle: per-client project lifecycle checklist ticks (Timeline
+  // Scheduler card, shown on Agency Health Dashboard). Keep in sync with
+  // the same map in app.js / _worker.js.
+  lifecycle: "account-ops"
 };
 // Never writable through /api/restricted-client-data regardless of
 // section - see handleRestrictedClientDataWrite in _worker.js.

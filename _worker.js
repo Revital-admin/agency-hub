@@ -5923,7 +5923,11 @@ const CLIENT_FIELD_SECTIONS = {
   // clientRequests: revision / content requests submitted from the client's
   // portal forms. Same section as the pulse feedback; read-only for
   // restricted teammates (only the public portal writes it).
-  clientRequests: "account-ops"
+  clientRequests: "account-ops",
+  // lifecycle: per-client project lifecycle checklist ticks (Timeline
+  // Scheduler card, shown on Agency Health Dashboard). Keep in sync with
+  // the same map in app.js / _worker.js.
+  lifecycle: "account-ops"
 };
 
 // Bug fix (Sep 2026) - keep in sync with ATTRIBUTION_ONLY_FIELDS in
