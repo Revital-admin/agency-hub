@@ -30,6 +30,7 @@ The **Hub is the source of truth**. ClickUp and HubSpot are mirrors fed from it;
 | Payment | Hub-generated links only. First payment → email to invoices@ + account manager. QuickBooks Simple Start syncs Stripe. |
 | Offboarding | Checklist 100% → portal off, CRM Inactive (HubSpot too), ClickUp folder renamed [Archived] (archive by hand). |
 | Project deadlines | Overdue Timeline Scheduler phases: email to the account manager on day 1 late, one escalation to leadership at 3+ days late, and a section in the weekly digest; live list in Agency Health Dashboard → Overdue & Due-This-Week Phases. See SOP Wiki: Project Deadlines & Time-Box Standards (2 revision rounds included). |
+| Project stages | Four stages: Win the client, Find the direction, Make and present the work, Hand off and grow. Ticked per client in Timeline Scheduler (Project Lifecycle card), shown as n/8 on Agency Health Dashboard. |
 | Email inquiries | A new-inquiry email to hello@ is added by hand: Sales Pipeline Board → + Add Lead, Source = Inbound email. Bookings and cold-outreach/referral leads arrive on their own. |
 | Email | Automatic internal email comes from Revital Hub `alerts@revitalproductions.com`. |
 | Subscriptions | Subscription Tracker rolls Monthly/Annual renewal dates forward itself; annual renewals get a 14-day heads-up email. |

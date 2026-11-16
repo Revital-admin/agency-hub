@@ -766,15 +766,16 @@ function deleteTimelineById(client, timelineId) {
 // client.lifecycle = { done: { <stageId>: 'YYYY-MM-DD' } }. Stage ids are
 // stable; labels/owners can be edited here. Also read by Agency Health
 // Dashboard (LIFECYCLE_STAGE_IDS there must stay in sync with this list).
+const LIFECYCLE_GROUPS = ['1. Win the client', '2. Find the direction', '3. Make and present the work', '4. Hand off and grow'];
 const LIFECYCLE_STAGES = [
-  { id: 'lead', name: 'Lead and discovery', owner: 'Sales lead' },
-  { id: 'contract', name: 'Proposal, contract signed, first payment', owner: 'Sales lead' },
-  { id: 'handoff', name: 'Closed Won handoff and account manager chosen', owner: 'Ronald' },
-  { id: 'onboarding', name: 'Onboarding: timeline, intake, access, portal, kickoff', owner: 'Account manager' },
-  { id: 'production', name: 'Production, QC and client approval', owner: 'Team and account manager' },
-  { id: 'launch', name: 'Launch and final payment', owner: 'Account manager and finance' },
-  { id: 'ongoing', name: 'Ongoing: weekly check-ins and monthly reports', owner: 'Account manager' },
-  { id: 'renewal', name: 'Renewal conversation or offboarding', owner: 'Account manager and Ronald' }
+  { id: 'lead', group: 0, name: 'Lead and discovery', owner: 'Sales lead' },
+  { id: 'contract', group: 0, name: 'Proposal, contract signed, first payment', owner: 'Sales lead' },
+  { id: 'handoff', group: 1, name: 'Closed Won handoff and account manager chosen', owner: 'Ronald' },
+  { id: 'onboarding', group: 1, name: 'Onboarding: timeline, intake, access, portal, kickoff', owner: 'Account manager' },
+  { id: 'production', group: 2, name: 'Production, QC and client approval', owner: 'Team and account manager' },
+  { id: 'launch', group: 2, name: 'Launch and final payment', owner: 'Account manager and finance' },
+  { id: 'ongoing', group: 3, name: 'Ongoing: weekly check-ins and monthly reports', owner: 'Account manager' },
+  { id: 'renewal', group: 3, name: 'Renewal conversation or offboarding', owner: 'Account manager and Ronald' }
 ];
 
 function renderLifecycle() {
@@ -787,12 +788,16 @@ function renderLifecycle() {
   if (fill) fill.style.width = Math.round((count / LIFECYCLE_STAGES.length) * 100) + '%';
   const txt = document.getElementById('lifecycleProgressText');
   if (txt) txt.textContent = `${count} of ${LIFECYCLE_STAGES.length} stages done`;
-  list.innerHTML = LIFECYCLE_STAGES.map(st => `
+  list.innerHTML = LIFECYCLE_GROUPS.map((gname, gi) => {
+    const items = LIFECYCLE_STAGES.filter(st => st.group === gi);
+    const gDone = items.filter(st => done[st.id]).length;
+    return `<div class="lifecycle-group-title">${escapeHtml(gname)} <span class="lifecycle-owner">${gDone}/${items.length}</span></div>` + items.map(st => `
     <label class="lifecycle-item${done[st.id] ? ' done' : ''}">
       <input type="checkbox" data-stage="${st.id}" ${done[st.id] ? 'checked' : ''}>
       <span><span class="lifecycle-name">${escapeHtml(st.name)}</span><br>
       <span class="lifecycle-owner">${escapeHtml(st.owner)}${done[st.id] ? ' &middot; done ' + escapeHtml(done[st.id]) : ''}</span></span>
     </label>`).join('');
+  }).join('');
   list.querySelectorAll('input[type=checkbox]').forEach(cb => {
     cb.addEventListener('change', () => {
       const c = getClient();

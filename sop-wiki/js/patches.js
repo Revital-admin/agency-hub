@@ -566,4 +566,18 @@ const SOP_PATCHES = [
       }
     ]
   },
+  {
+    id: "2026-11-four-stages-v1",
+    ops: [
+      {
+        type: "prepend",
+        sopId: "sop-client-project-lifecycle-checklist",
+        html: SOP_PATCH_NOTE(`
+<ul>
+<li><strong>Four stages, one language.</strong> Use these names with clients, on the website and in meetings: <strong>1. Win the client</strong> (lead and discovery; proposal, contract and first payment), <strong>2. Find the direction</strong> (Closed Won handoff; onboarding, intake and kickoff), <strong>3. Make and present the work</strong> (production, QC and approval; launch) and <strong>4. Hand off and grow</strong> (weekly check-ins and monthly reports; renewal or offboarding).</li>
+<li>The Project Lifecycle card in Timeline Scheduler groups the same eight steps under these four headings, so everyone can say &ldquo;we&rsquo;re in stage 3&rdquo; and mean the same thing.</li>
+</ul>`)
+      }
+    ]
+  },
 ];
