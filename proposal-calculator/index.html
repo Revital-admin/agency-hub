@@ -62,7 +62,12 @@
           <option value="recurring">Monthly Retainer Only</option>
           <option value="one_time">One-Time Fee Only</option>
           <option value="combined">Setup Fee + Monthly Retainer (billed together)</option>
+          <option value="deposit">Project: Deposit now, balance on delivery</option>
         </select>
+        <div id="genDepositRow" style="display: none; margin-bottom: 6px;">
+          <label style="font-size: 12px;">Deposit % of the One-Time Setup Fee (balance link is made later in Contract &amp; Invoice Tracker)</label>
+          <input type="number" id="genDepositPercent" class="num-input" min="5" max="95" step="5" value="50">
+        </div>
         <input type="text" id="genPaymentLinkLabel" class="num-input" placeholder="Service label (optional) - e.g. AV &amp; Production Services" style="margin-bottom: 6px;">
         <button type="button" id="genPaymentLinkBtn" class="btn-copy" style="width: 100%; margin-bottom: 4px;">Generate Live Payment Link</button>
         <div id="genPaymentLinkStatus" style="font-size: 12px; margin-bottom: 12px; min-height: 16px;"></div>
@@ -707,6 +712,6 @@
   <script src="../shared-number-format.js?v=1"></script>
   <script src="../shared/pdf-logo.js?v=1"></script>
   <script src="../shared/pdf-report.js?v=9"></script>
-  <script src="js/app.js?v=76"></script>
+  <script src="js/app.js?v=77"></script>
 </body>
 </html>

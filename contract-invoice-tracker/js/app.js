@@ -356,7 +356,11 @@ const BILLING_STATUS_LABELS = {
   past_due: 'Payment Failed',
   canceled: 'Canceled',
   pending_checkout: 'Link Sent',
-  paid: 'Paid'
+  paid: 'Paid',
+  // Deposit + balance projects (Dec 2026): deposit paid, balance still owed
+  // -> a balance link is created on delivery -> paid in full.
+  deposit_paid: 'Deposit Paid',
+  pending_balance: 'Balance Link Sent'
 };
 
 function billingCellHtml(r) {
@@ -386,6 +390,13 @@ function billingCellHtml(r) {
     amountText = parts.join(' + ');
   } else if (billingType === 'one_time') {
     amountText = rb.setupAmount ? formatCurrency(Number(rb.setupAmount)) + ' one-time' : '';
+  } else if (billingType === 'deposit') {
+    const total = Number(rb.projectTotal) || 0;
+    const dep = Number(rb.depositAmount) || 0;
+    const bal = Number(rb.balanceAmount) || 0;
+    if (rb.status === 'pending_checkout') amountText = formatCurrency(dep) + ' deposit of ' + formatCurrency(total);
+    else if (rb.status === 'paid') amountText = formatCurrency(total) + ' paid in full';
+    else amountText = formatCurrency(bal) + ' balance due of ' + formatCurrency(total);
   } else {
     amountText = rb.monthlyAmount ? formatCurrency(Number(rb.monthlyAmount)) + '/mo' : '';
   }
@@ -398,6 +409,31 @@ function billingCellHtml(r) {
         ${badge}
         <div class="billing-link-row">
           <button class="billing-copy-link-btn" data-url="${rb.checkoutUrl}">Copy billing link</button>
+        </div>
+      </div>
+    `;
+  }
+  // Deposit received - balance is still owed. The balance link is made on
+  // delivery (not up front) because Stripe Checkout links expire after 24h.
+  if (rb.status === 'deposit_paid') {
+    return `
+      <div>
+        ${badge}
+        <div class="billing-link-row">
+          <button class="billing-balance-btn" data-id="${r.id}">Create balance link</button>
+          <div class="billing-error hidden" data-id="${r.id}"></div>
+        </div>
+      </div>
+    `;
+  }
+  if (rb.status === 'pending_balance' && rb.balanceCheckoutUrl) {
+    return `
+      <div>
+        ${badge}
+        <div class="billing-link-row">
+          <button class="billing-copy-link-btn" data-url="${rb.balanceCheckoutUrl}">Copy balance link</button>
+          <button class="billing-balance-btn" data-id="${r.id}">Link expired? Make a new one</button>
+          <div class="billing-error hidden" data-id="${r.id}"></div>
         </div>
       </div>
     `;
@@ -566,6 +602,10 @@ function wireRowListeners() {
     btn.addEventListener('click', () => sendBillingLink(btn.getAttribute('data-id')));
   });
 
+  document.querySelectorAll('.billing-balance-btn').forEach(btn => {
+    btn.addEventListener('click', () => createBalanceLink(btn.getAttribute('data-id'), btn));
+  });
+
   document.querySelectorAll('.billing-copy-link-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const url = btn.getAttribute('data-url');
@@ -644,6 +684,67 @@ async function sendBillingLink(id) {
     }
   } catch (e) {
     if (row) { row.disabled = false; row.textContent = 'Send Billing Link'; }
+    if (errorEl) { errorEl.textContent = e.message; errorEl.classList.remove('hidden'); }
+  }
+}
+
+// Deposit + balance projects: once the deposit is paid and the work is
+// delivered, makes the second (final) Stripe Checkout link for the balance.
+// Uses the same Worker route as every other billing link, with
+// billingType "balance" - see handleCreateSubscriptionCheckout in
+// _worker.js. The mode (test/live) is whatever the deposit link used, so a
+// live deposit can never be followed by a test balance link or vice versa.
+async function createBalanceLink(id, btn) {
+  const r = findRecord(id);
+  if (!r || !r.recurringBilling) return;
+  const rb = r.recurringBilling;
+  const errorEl = document.querySelector(`.billing-error[data-id="${id}"]`);
+  if (errorEl) { errorEl.textContent = ''; errorEl.classList.add('hidden'); }
+
+  const balance = Number(rb.balanceAmount) || 0;
+  if (balance <= 0) {
+    if (errorEl) { errorEl.textContent = 'No balance amount on file for this project.'; errorEl.classList.remove('hidden'); }
+    return;
+  }
+  const mode = rb.mode === 'live' ? 'live' : 'test';
+  if (mode === 'live') {
+    const confirmed = confirm(`This creates a LIVE link for the ${formatCurrency(balance)} balance owed by ${r.clientName}. The link expires after 24 hours - send it right away. Continue?`);
+    if (!confirmed) return;
+  }
+
+  const client = findClientRecordByName(r.clientName);
+  const clientEmail = (client && client.portalConfig && client.portalConfig.clientContactEmail) || '';
+  const original = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
+
+  try {
+    const res = await fetch('/api/billing/create-subscription-checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recordId: r.id,
+        clientName: r.clientName,
+        mode,
+        clientEmail,
+        billingType: 'balance',
+        setupAmount: balance,
+        projectTotal: rb.projectTotal,
+        depositAmount: rb.depositAmount,
+        balanceAmount: balance,
+        serviceLabel: rb.serviceLabel || ''
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+
+    r.recurringBilling = { ...rb, status: 'pending_balance', balanceCheckoutUrl: data.checkoutUrl, balanceLinkCreatedAt: new Date().toISOString() };
+    await saveOneRecord(r);
+    renderTable();
+    if (isEmbedded && window.parent.showBanner) {
+      window.parent.showBanner('success', `Balance link created for ${r.clientName} - copy it from the Recurring Billing column and send it now (expires in 24 hours).`);
+    }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = original; }
     if (errorEl) { errorEl.textContent = e.message; errorEl.classList.remove('hidden'); }
   }
 }

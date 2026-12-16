@@ -5482,13 +5482,19 @@ async function getContractInvoiceRecords() {
 //   - "one_time" - setupAmount only, single charge, no subscription.
 //   - "combined" - both amounts, billed together in one checkout (the
 //     setup fee once, then the recurring amount every month after).
-async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode }) {
+//   - "deposit" (Dec 2026) - setupAmount is the FULL project fee; only
+//     depositPercent of it (default 50) is charged now. The balance link is
+//     made later from Contract & Invoice Tracker once the work is delivered.
+async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent }) {
   const name = (clientName || '').trim();
-  const type = ['one_time', 'combined'].includes(billingType) ? billingType : 'recurring';
+  const type = ['one_time', 'combined', 'deposit'].includes(billingType) ? billingType : 'recurring';
   const monthly = Number(monthlyAmount) || 0;
   const setup = Number(setupAmount) || 0;
   const needsMonthly = type === 'recurring' || type === 'combined';
-  const needsSetup = type === 'one_time' || type === 'combined';
+  const needsSetup = type !== 'recurring';
+  const pct = Math.min(95, Math.max(5, Number(depositPercent) || 50));
+  const depositAmt = type === 'deposit' ? Math.round(setup * pct) / 100 : 0;
+  const balanceAmt = type === 'deposit' ? Math.round((setup - depositAmt) * 100) / 100 : 0;
   if (!name) throw new Error("A client name is required.");
   if (needsMonthly && monthly <= 0) throw new Error("A monthly amount greater than zero is required.");
   if (needsSetup && setup <= 0) throw new Error("A one-time amount greater than zero is required.");
@@ -5532,7 +5538,11 @@ async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmo
       clientEmail,
       billingType: type,
       monthlyAmount: needsMonthly ? monthly : undefined,
-      setupAmount: needsSetup ? setup : undefined,
+      // deposit: the Worker charges setupAmount, so send just the deposit
+      setupAmount: type === 'deposit' ? depositAmt : (needsSetup ? setup : undefined),
+      projectTotal: type === 'deposit' ? setup : undefined,
+      depositAmount: type === 'deposit' ? depositAmt : undefined,
+      balanceAmount: type === 'deposit' ? balanceAmt : undefined,
       serviceLabel: serviceLabel || ''
     })
   });
@@ -5543,12 +5553,19 @@ async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmo
     status: 'pending_checkout',
     billingType: type,
     monthlyAmount: needsMonthly ? monthly : null,
-    setupAmount: needsSetup ? setup : null,
+    setupAmount: type === 'deposit' ? depositAmt : (needsSetup ? setup : null),
     checkoutUrl: data.checkoutUrl,
     stripeCustomerId: null,
     stripeSubscriptionId: null,
     mode: billingMode
   };
+  if (type === 'deposit') {
+    record.recurringBilling.projectTotal = setup;
+    record.recurringBilling.depositPercent = pct;
+    record.recurringBilling.depositAmount = depositAmt;
+    record.recurringBilling.balanceAmount = balanceAmt;
+    record.recurringBilling.serviceLabel = serviceLabel || '';
+  }
 
   const { id, ...rest } = record;
   await window.firebaseSetDocFromJSON(window.firebaseDoc(window.firebaseDb, "contractInvoiceRecords", id), JSON.stringify(rest));

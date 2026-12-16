@@ -43,6 +43,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const genPaymentLinkStatus = document.getElementById('genPaymentLinkStatus');
   const genPaymentLinkType = document.getElementById('genPaymentLinkType');
   const genPaymentLinkLabel = document.getElementById('genPaymentLinkLabel');
+  const genDepositRow = document.getElementById('genDepositRow');
+  const genDepositPercent = document.getElementById('genDepositPercent');
+  // Deposit % box only matters for the deposit+balance link type.
+  const syncDepositRow = () => {
+    if (genDepositRow && genPaymentLinkType) genDepositRow.style.display = genPaymentLinkType.value === 'deposit' ? 'block' : 'none';
+  };
+  if (genPaymentLinkType) genPaymentLinkType.addEventListener('change', syncDepositRow);
+  syncDepositRow();
   const propAov = document.getElementById('propAov');
   const propConvRate = document.getElementById('propConvRate');
   const propStartDate = document.getElementById('propStartDate');
@@ -485,7 +493,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const monthlyNum = parseInt((totalMonthlyEl.textContent || '').replace(/[^0-9]/g, '')) || 0;
       const setupNum = parseInt((totalSetupEl.textContent || '').replace(/[^0-9]/g, '')) || 0;
       const needsMonthly = billingType === 'recurring' || billingType === 'combined';
-      const needsSetup = billingType === 'one_time' || billingType === 'combined';
+      const needsSetup = billingType === 'one_time' || billingType === 'combined' || billingType === 'deposit';
+      const depositPct = Math.min(95, Math.max(5, parseInt(genDepositPercent && genDepositPercent.value, 10) || 50));
 
       if (!clientName) { setStatus('Enter a client name first.', true); return; }
       if (needsMonthly && !monthlyNum) { setStatus('No monthly total yet - select services above first.', true); return; }
@@ -497,9 +506,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const amountDesc = billingType === 'combined'
         ? `a $${setupNum.toLocaleString()} setup fee plus $${monthlyNum.toLocaleString()}/mo`
-        : billingType === 'one_time'
-          ? `a one-time $${setupNum.toLocaleString()} charge`
-          : `$${monthlyNum.toLocaleString()}/mo`;
+        : billingType === 'deposit'
+          ? `a ${depositPct}% deposit of $${(Math.round(setupNum * depositPct) / 100).toLocaleString()} now (project total $${setupNum.toLocaleString()}; the balance link is created later in Contract & Invoice Tracker)`
+          : billingType === 'one_time'
+            ? `a one-time $${setupNum.toLocaleString()} charge`
+            : `$${monthlyNum.toLocaleString()}/mo`;
       const confirmed = confirm(`This creates a LIVE Stripe payment link for ${clientName} - ${amountDesc}. Once they check out, they'll actually be charged. Continue?`);
       if (!confirmed) return;
 
@@ -514,6 +525,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           monthlyAmount: needsMonthly ? monthlyNum : undefined,
           setupAmount: needsSetup ? setupNum : undefined,
           serviceLabel,
+          depositPercent: billingType === 'deposit' ? depositPct : undefined,
           mode: 'live'
         });
         if (propStripeUrl) propStripeUrl.value = result.checkoutUrl;
@@ -795,7 +807,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (propWorking && state.working) propWorking.value = state.working;
         if (propOpps && state.opps) propOpps.value = state.opps;
         if (propStripeUrl && state.stripe) propStripeUrl.value = state.stripe;
-        if (genPaymentLinkType && state.billingLinkType) genPaymentLinkType.value = state.billingLinkType;
+        if (genPaymentLinkType && state.billingLinkType) { genPaymentLinkType.value = state.billingLinkType; syncDepositRow(); }
         if (genPaymentLinkLabel && state.billingServiceLabel) genPaymentLinkLabel.value = state.billingServiceLabel;
         if (propAov && state.aov) setFormattedValue(propAov, state.aov);
         if (propConvRate && state.convRate) propConvRate.value = state.convRate;

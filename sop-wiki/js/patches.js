@@ -580,4 +580,23 @@ const SOP_PATCHES = [
       }
     ]
   },
+  {
+    id: "2026-12-deposit-balance-v1",
+    ops: [
+      {
+        type: "prepend",
+        sopId: "sop-invoice-and-billing-sop",
+        html: SOP_PATCH_NOTE(`
+<h3>Deposit now, balance on delivery (project work)</h3>
+<ul>
+<li><strong>When to use it:</strong> any one-time project fee. The contract terms already require a non-refundable deposit at signing (typically 50%) and the balance on delivery; this is how the Hub collects both.</li>
+<li><strong>Step 1, deposit:</strong> Proposal Calculator &rarr; Stripe Payment Link &rarr; choose <em>Project: Deposit now, balance on delivery</em>, set the deposit % (default 50), then Generate. The link charges only the deposit; the full project fee and the balance are saved on the client&rsquo;s Contract &amp; Invoice Tracker record.</li>
+<li><strong>Step 2, track it:</strong> when the client pays, the Tracker&rsquo;s Recurring Billing column changes to <em>Deposit Paid</em> and invoices@ and the account manager are emailed. Start work only after that.</li>
+<li><strong>Step 3, balance:</strong> when the work is delivered, open Contract &amp; Invoice Tracker, click <em>Create balance link</em> on that row, copy the link and send it to the client <strong>right away</strong>. Stripe links expire after 24 hours, which is why the balance link is not made up front. If it expires, use <em>Link expired? Make a new one</em>.</li>
+<li><strong>Step 4, done:</strong> when the balance is paid the row shows <em>Paid in full</em> and the same payment email goes out marked Balance. Hand off final files after that.</li>
+<li><strong>Not for:</strong> monthly retainers (use the retainer link) or freelance AV work billed by QuickBooks invoice. A QuickBooks invoice can still record a deposit already received.</li>
+</ul>`)
+      }
+    ]
+  },
 ];

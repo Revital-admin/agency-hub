@@ -5070,14 +5070,23 @@ async function handleCreateSubscriptionCheckout(request, env) {
     return jsonResponse({ error: "Invalid JSON body" }, 400);
   }
   const { recordId, clientName, monthlyAmount, setupAmount, clientEmail, mode, serviceLabel } = payload || {};
-  const billingType = ["one_time", "combined"].includes(payload && payload.billingType) ? payload.billingType : "recurring";
+  // "deposit" / "balance" (Dec 2026): the two halves of a project fee, each
+  // its own one-time mode:"payment" checkout charged off setupAmount. The
+  // deposit link is made up front (Proposal Calculator); the balance link
+  // is made later, on delivery (Contract & Invoice Tracker), because
+  // price_data Checkout Sessions expire after 24h - they can't be made in
+  // advance and held. projectTotal/depositAmount/balanceAmount ride along as
+  // metadata only so the Stripe record is readable on its own.
+  const billingType = ["one_time", "combined", "deposit", "balance"].includes(payload && payload.billingType) ? payload.billingType : "recurring";
+  const isPaymentOnly = billingType === "one_time" || billingType === "deposit" || billingType === "balance";
+  const { projectTotal, depositAmount, balanceAmount } = payload || {};
   const billingMode = mode === "live" ? "live" : "test";
   if (!recordId || !clientName) {
     return jsonResponse({ error: "recordId and clientName are required" }, 400);
   }
 
   const needsMonthly = billingType === "recurring" || billingType === "combined";
-  const needsSetup = billingType === "one_time" || billingType === "combined";
+  const needsSetup = billingType !== "recurring";
   const monthlyCents = Math.round(Number(monthlyAmount) * 100);
   const setupCents = Math.round(Number(setupAmount) * 100);
   if (needsMonthly && (!Number.isFinite(monthlyCents) || monthlyCents <= 0)) {
@@ -5091,10 +5100,14 @@ async function handleCreateSubscriptionCheckout(request, env) {
   const recurringName = `${clientName} - ${label || "Monthly Retainer"}`;
   const oneTimeName = billingType === "combined"
     ? `${clientName} - ${label ? label + " Setup Fee" : "One-Time Setup Fee"}`
-    : `${clientName} - ${label || "One-Time Project Fee"}`;
+    : billingType === "deposit"
+      ? `${clientName} - ${label || "Project"} Deposit`
+      : billingType === "balance"
+        ? `${clientName} - ${label || "Project"} Balance`
+        : `${clientName} - ${label || "One-Time Project Fee"}`;
 
   const params = new URLSearchParams();
-  params.append("mode", billingType === "one_time" ? "payment" : "subscription");
+  params.append("mode", isPaymentOnly ? "payment" : "subscription");
 
   let lineIndex = 0;
   if (needsMonthly) {
@@ -5122,7 +5135,7 @@ async function handleCreateSubscriptionCheckout(request, env) {
   // setting (Settings -> Billing -> Invoice/Emails -> "Email customers
   // about finalized invoices"), not something this route controls -
   // confirm that's on for both the test and live Stripe accounts.
-  if (billingType === "one_time") {
+  if (isPaymentOnly) {
     params.append("invoice_creation[enabled]", "true");
   }
 
@@ -5132,6 +5145,11 @@ async function handleCreateSubscriptionCheckout(request, env) {
   params.append("metadata[hubClientName]", clientName);
   params.append("metadata[hubMode]", billingMode);
   params.append("metadata[hubBillingType]", billingType);
+  if (billingType === "deposit" || billingType === "balance") {
+    if (Number.isFinite(Number(projectTotal))) params.append("metadata[hubProjectTotal]", String(Number(projectTotal)));
+    if (Number.isFinite(Number(depositAmount))) params.append("metadata[hubDepositAmount]", String(Number(depositAmount)));
+    if (Number.isFinite(Number(balanceAmount))) params.append("metadata[hubBalanceAmount]", String(Number(balanceAmount)));
+  }
   if (clientEmail) params.append("customer_email", clientEmail);
 
   try {
@@ -5238,9 +5256,21 @@ async function applyStripeEventToContractInvoices(env, event, billingMode) {
       record.recurringBilling = record.recurringBilling || {};
       record.recurringBilling.stripeCustomerId = obj.customer || null;
       record.recurringBilling.stripeSubscriptionId = obj.subscription || null;
-      record.recurringBilling.status = billingType === "one_time" ? "paid" : "active";
+      // deposit -> "deposit_paid" (balance still owed); balance -> "paid".
+      // The record keeps billingType "deposit" after the balance lands so the
+      // Tracker still shows it as one deposit+balance project, not two.
+      const today = new Date().toISOString().slice(0, 10);
+      if (billingType === "deposit") {
+        record.recurringBilling.status = "deposit_paid";
+        record.recurringBilling.depositPaidDate = today;
+      } else if (billingType === "balance") {
+        record.recurringBilling.status = "paid";
+        record.recurringBilling.balancePaidDate = today;
+      } else {
+        record.recurringBilling.status = billingType === "one_time" ? "paid" : "active";
+      }
       record.recurringBilling.mode = billingMode;
-      record.recurringBilling.billingType = billingType;
+      record.recurringBilling.billingType = billingType === "balance" ? "deposit" : billingType;
     }
   } else {
     // invoice.* events reference the subscription id via obj.subscription;
@@ -5320,8 +5350,9 @@ async function applyStripeEventToContractInvoices(env, event, billingMode) {
       if (config.accountManagerEmail) recipients.push(config.accountManagerEmail);
       const amount = typeof obj.amount_total === "number" ? (obj.amount_total / 100).toFixed(2) : null;
       const modeTag = billingMode === "live" ? "" : "[TEST] ";
-      const subject = `${modeTag}Payment received: ${record.clientName}${amount ? ` ($${amount})` : ""}`;
-      const text = `Payment received: ${record.clientName}${amount ? ` ($${amount} ${(obj.currency || "usd").toUpperCase()})` : ""}\nMode: ${billingMode === "live" ? "Live" : "Test"}\n\nThe Contract & Invoice Tracker record is now ${record.recurringBilling.status === "paid" ? "Paid" : "Active"}. Stripe will sync it into QuickBooks (Integration transactions → Stripe).${config.accountManagerEmail ? "" : "\n\nNo account manager is assigned yet - complete the Sales → Delivery Handoff in Kickoff Prep & Deck."}`;
+      const stageTag = (obj.metadata && obj.metadata.hubBillingType === "deposit") ? "Deposit " : (obj.metadata && obj.metadata.hubBillingType === "balance") ? "Balance " : "";
+      const subject = `${modeTag}${stageTag}${stageTag ? "payment" : "Payment"} received: ${record.clientName}${amount ? ` ($${amount})` : ""}`;
+      const text = `Payment received: ${record.clientName}${amount ? ` ($${amount} ${(obj.currency || "usd").toUpperCase()})` : ""}\nMode: ${billingMode === "live" ? "Live" : "Test"}\n\nThe Contract & Invoice Tracker record is now ${record.recurringBilling.status === "paid" ? "Paid" : record.recurringBilling.status === "deposit_paid" ? "Deposit Paid - create the balance link on delivery" : "Active"}. Stripe will sync it into QuickBooks (Integration transactions → Stripe).${config.accountManagerEmail ? "" : "\n\nNo account manager is assigned yet - complete the Sales → Delivery Handoff in Kickoff Prep & Deck."}`;
       await sendHealthDigestEmail(env, recipients, subject, null, text);
     } catch (notifyErr) {
       console.error("Payment-received email failed (billing status update itself still succeeded):", notifyErr);
