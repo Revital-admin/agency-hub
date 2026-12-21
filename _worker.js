@@ -246,6 +246,10 @@ export default {
       return handleCreateSubscriptionCheckout(request, env);
     }
 
+    if (url.pathname === "/api/billing/create-payment-plan-invoice" && request.method === "POST") {
+      return handleCreatePaymentPlanInvoice(request, env);
+    }
+
     // No Cf-Access-Authenticated-User-Email check here (deliberately,
     // like /api/booking/* above) - Stripe calls this directly from its
     // own servers, not through a browser that's been through Cloudflare
@@ -4638,15 +4642,23 @@ async function handleOnboardingHandoffAssigneeSync(request, env) {
 //   wrangler secret put STRIPE_SECRET_KEY_LIVE       (sk_live_...)
 //   wrangler secret put STRIPE_WEBHOOK_SECRET_LIVE   (whsec_..., live-mode endpoint)
 
-async function stripeApiRequest(env, path, formParams, billingMode) {
+// opts (optional, Dec 2026): { version } sets the Stripe-Version header
+// (invoice payment plans are a preview API - see handleCreatePaymentPlanInvoice);
+// { method: "DELETE" } sends a body-less DELETE (used only to clean up a
+// half-built draft invoice). Every existing 4-argument call is unchanged.
+async function stripeApiRequest(env, path, formParams, billingMode, opts) {
   const secretKey = billingMode === "live" ? env.STRIPE_SECRET_KEY_LIVE : env.STRIPE_SECRET_KEY;
   if (!secretKey) {
     throw new Error(`Server missing ${billingMode === "live" ? "STRIPE_SECRET_KEY_LIVE" : "STRIPE_SECRET_KEY"} secret`);
   }
+  const method = (opts && opts.method) || "POST";
+  const headers = { Authorization: `Bearer ${secretKey}` };
+  if (method !== "DELETE") headers["Content-Type"] = "application/x-www-form-urlencoded";
+  if (opts && opts.version) headers["Stripe-Version"] = opts.version;
   const res = await fetch(`https://api.stripe.com/v1/${path}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secretKey}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: formParams.toString()
+    method,
+    headers,
+    body: method === "DELETE" ? undefined : formParams.toString()
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data.error && data.error.message) || `Stripe API error (${res.status})`);
@@ -5160,6 +5172,200 @@ async function handleCreateSubscriptionCheckout(request, env) {
   }
 }
 
+// ── POST /api/billing/create-payment-plan-invoice ──
+// Deposit + balance as ONE Stripe invoice with a payment plan (Dec 2026),
+// the preferred alternative to the two separate Checkout links that
+// handleCreateSubscriptionCheckout's "deposit"/"balance" types make (those
+// stay as a fallback - Checkout links expire after 24h, an invoice link
+// doesn't). Steps, per Stripe's Invoicing + Payment Plan API docs:
+//   1. find-or-create a Customer
+//   2. create a draft send_invoice invoice (auto_advance off)
+//   3. add one invoice item for the full project fee
+//   4. create a payment_plan with two fixed-amount installments: the
+//      deposit (due immediately) and the balance (due in balanceDueDays)
+//   5. finalize the invoice, then return its hosted_invoice_url - the one
+//      link the client uses for BOTH payments.
+// Payment plans are a PREVIEW API: every call here pins
+// PAYMENT_PLAN_STRIPE_VERSION, and Stripe has to have enabled the feature
+// on the account (it appears as "Request in multiple installments" in the
+// invoice editor). Installments don't auto-charge - the client returns to
+// the same payment page for the balance; Stripe sends the reminders.
+// If any step after the invoice exists fails, the half-built draft is
+// deleted so no orphan drafts pile up in the Stripe dashboard.
+const PAYMENT_PLAN_STRIPE_VERSION = "2026-08-26.preview";
+
+async function handleCreatePaymentPlanInvoice(request, env) {
+  const accessEmail = request.headers.get("Cf-Access-Authenticated-User-Email");
+  if (!accessEmail || !accessEmail.toLowerCase().endsWith("@" + ADMIN_EMAIL_DOMAIN)) {
+    return jsonResponse({ error: "Not authorized" }, 403);
+  }
+
+  let payload;
+  try {
+    payload = await request.json();
+  } catch (e) {
+    return jsonResponse({ error: "Invalid JSON body" }, 400);
+  }
+  const { recordId, clientName, clientEmail, projectTotal, serviceLabel, mode, stripeCustomerId } = payload || {};
+  const billingMode = mode === "live" ? "live" : "test";
+  const depositPercent = Number(payload && payload.depositPercent);
+  const balanceDueDays = Math.round(Number(payload && payload.balanceDueDays));
+  if (!recordId || !clientName) return jsonResponse({ error: "recordId and clientName are required" }, 400);
+
+  const totalCents = Math.round(Number(projectTotal) * 100);
+  if (!Number.isFinite(totalCents) || totalCents <= 0) return jsonResponse({ error: "projectTotal must be a positive number" }, 400);
+  if (!Number.isFinite(depositPercent) || depositPercent < 5 || depositPercent > 95) return jsonResponse({ error: "depositPercent must be between 5 and 95" }, 400);
+  if (!Number.isFinite(balanceDueDays) || balanceDueDays < 1 || balanceDueDays > 365) return jsonResponse({ error: "balanceDueDays must be between 1 and 365" }, 400);
+
+  const depositCents = Math.round(totalCents * depositPercent / 100);
+  const balanceCents = totalCents - depositCents;
+  if (depositCents <= 0 || balanceCents <= 0) return jsonResponse({ error: "Deposit and balance must both be greater than zero" }, 400);
+
+  const opts = { version: PAYMENT_PLAN_STRIPE_VERSION };
+  const label = (serviceLabel || "").trim() || "Project";
+  let invoiceId = null;
+
+  try {
+    let customerId = stripeCustomerId || null;
+    if (!customerId) {
+      const cp = new URLSearchParams();
+      cp.append("name", clientName);
+      if (clientEmail) cp.append("email", clientEmail);
+      cp.append("metadata[hubRecordId]", recordId);
+      cp.append("metadata[hubClientName]", clientName);
+      customerId = (await stripeApiRequest(env, "customers", cp, billingMode, opts)).id;
+    }
+
+    const ip = new URLSearchParams();
+    ip.append("customer", customerId);
+    ip.append("collection_method", "send_invoice");
+    ip.append("days_until_due", String(balanceDueDays));
+    ip.append("auto_advance", "false");
+    ip.append("metadata[hubRecordId]", recordId);
+    ip.append("metadata[hubClientName]", clientName);
+    ip.append("metadata[hubMode]", billingMode);
+    ip.append("metadata[hubBillingType]", "plan");
+    const invoice = await stripeApiRequest(env, "invoices", ip, billingMode, opts);
+    invoiceId = invoice.id;
+
+    const itemp = new URLSearchParams();
+    itemp.append("customer", customerId);
+    itemp.append("invoice", invoiceId);
+    itemp.append("amount", String(totalCents));
+    itemp.append("currency", "usd");
+    itemp.append("description", `${clientName} - ${label}`);
+    await stripeApiRequest(env, "invoiceitems", itemp, billingMode, opts);
+
+    const pp = new URLSearchParams();
+    pp.append("collects_on[0][type]", "invoice_details");
+    pp.append("collects_on[0][invoice_details][invoice]", invoiceId);
+    pp.append("schedule[type]", "amounts_due");
+    [["Deposit", depositCents, 0], ["Balance", balanceCents, balanceDueDays]].forEach(([desc, cents, days], i) => {
+      const k = `schedule[amounts_due][amounts][${i}]`;
+      pp.append(`${k}[type]`, "fixed_amount");
+      pp.append(`${k}[fixed_amount][amount]`, String(cents));
+      pp.append(`${k}[fixed_amount][currency]`, "usd");
+      pp.append(`${k}[description]`, desc);
+      pp.append(`${k}[due_date][type]`, "relative");
+      pp.append(`${k}[due_date][relative][interval]`, "day");
+      pp.append(`${k}[due_date][relative][count]`, String(days));
+    });
+    const plan = await stripeApiRequest(env, "payment_plans", pp, billingMode, opts);
+
+    const finalized = await stripeApiRequest(env, `invoices/${invoiceId}/finalize`, new URLSearchParams(), billingMode, opts);
+
+    return jsonResponse({
+      ok: true,
+      hostedInvoiceUrl: finalized.hosted_invoice_url,
+      invoiceId,
+      paymentPlanId: plan.id,
+      customerId,
+      depositAmount: depositCents / 100,
+      balanceAmount: balanceCents / 100,
+      mode: billingMode
+    });
+  } catch (e) {
+    if (invoiceId) {
+      // Best-effort cleanup of the unfinished draft; the original error is
+      // what the caller needs to see, so a failed cleanup is only logged.
+      try {
+        await stripeApiRequest(env, `invoices/${invoiceId}`, new URLSearchParams(), billingMode, { ...opts, method: "DELETE" });
+      } catch (cleanupErr) {
+        console.error("Payment-plan invoice cleanup failed for " + invoiceId + ": " + (cleanupErr && cleanupErr.message));
+      }
+    }
+    return jsonResponse({ error: `Stripe request failed: ${e.message}` }, 500);
+  }
+}
+
+// Applies payment_plan.installment_paid to the matching Tracker record
+// (Dec 2026). The event carries the whole PaymentPlan object including its
+// installments array, so status is derived from the installments
+// themselves, never from a counter: first installment paid -> "deposit_paid",
+// all paid -> "paid". Matches the record by the plan id / invoice id saved
+// when the invoice was created. Only emails on a real status CHANGE, so a
+// replayed event never double-notifies.
+async function applyPaymentPlanEvent(env, event, billingMode) {
+  if (event.type !== "payment_plan.installment_paid") return;
+  const obj = event.data.object;
+  const collects = (obj.collects_on && obj.collects_on[0] && obj.collects_on[0].invoice_details) || {};
+  const invoiceRef = collects.invoice && (collects.invoice.id || collects.invoice);
+  const installments = Array.isArray(obj.installments) ? obj.installments : [];
+  if (!installments.length) return;
+
+  const { accessToken, projectId } = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+  await migrateContractInvoicesIfNeeded(accessToken, projectId);
+  const list = await firestoreListCollection(accessToken, projectId, "contractInvoiceRecords");
+  const record = list.find(r => r.recurringBilling && (r.recurringBilling.stripePaymentPlanId === obj.id || (invoiceRef && r.recurringBilling.stripeInvoiceId === invoiceRef)));
+  if (!record) {
+    console.warn(`Stripe webhook ${event.type}: no matching payment-plan record (plan ${obj.id})`);
+    return;
+  }
+
+  const isPaid = (i) => i.status === "paid" || (Number(i.amount_due) > 0 && Number(i.amount_paid) >= Number(i.amount_due));
+  const rb = record.recurringBilling;
+  const prevStatus = rb.status;
+  const allPaid = installments.every(isPaid);
+  const firstPaid = isPaid(installments[0]);
+  const newStatus = allPaid ? "paid" : (firstPaid ? "deposit_paid" : prevStatus);
+
+  rb.installments = installments.map(i => ({
+    id: i.id || null,
+    description: i.description || "",
+    amountDue: typeof i.amount_due === "number" ? i.amount_due / 100 : null,
+    amountPaid: typeof i.amount_paid === "number" ? i.amount_paid / 100 : null,
+    dueDate: i.due_date || null,
+    status: i.status || ""
+  }));
+  rb.mode = billingMode;
+  rb.status = newStatus;
+  const today = new Date().toISOString().slice(0, 10);
+  if (newStatus === "deposit_paid" && prevStatus !== "deposit_paid") rb.depositPaidDate = today;
+  if (newStatus === "paid" && prevStatus !== "paid") {
+    rb.balancePaidDate = today;
+    if (!rb.depositPaidDate) rb.depositPaidDate = today;
+  }
+
+  const { id: recordId, ...recordRest } = record;
+  await firestoreSetDoc(accessToken, projectId, `contractInvoiceRecords/${recordId}`, recordRest);
+
+  if (newStatus === prevStatus) return;
+  try {
+    const clients = await fetchAllClientsFromFirestore(accessToken, projectId);
+    const config = ((clients[record.clientName] || {}).portalConfig) || {};
+    const recipients = ["invoices@revitalproductions.com"];
+    if (config.accountManagerEmail) recipients.push(config.accountManagerEmail);
+    const stage = newStatus === "paid" ? "Balance" : "Deposit";
+    const amount = newStatus === "paid" ? rb.balanceAmount : rb.depositAmount;
+    const modeTag = billingMode === "live" ? "" : "[TEST] ";
+    const subject = `${modeTag}${stage} payment received: ${record.clientName}${amount ? ` ($${Number(amount).toFixed(2)})` : ""}`;
+    const text = `${stage} payment received: ${record.clientName}${amount ? ` ($${Number(amount).toFixed(2)} USD)` : ""}\nMode: ${billingMode === "live" ? "Live" : "Test"}\n\nThe Contract & Invoice Tracker record is now ${newStatus === "paid" ? "Paid in full" : "Deposit Paid (balance still owed; Stripe emails the client reminders before it is due)"}. Stripe will sync it into QuickBooks (Integration transactions → Stripe).`;
+    await sendHealthDigestEmail(env, recipients, subject, null, text);
+  } catch (notifyErr) {
+    console.error("Payment-plan payment email failed (status update itself still succeeded):", notifyErr);
+  }
+}
+
 // Verifies Stripe's webhook signature by hand (HMAC-SHA256 over
 // "{timestamp}.{rawBody}", per Stripe's documented scheme) rather than
 // using their Node SDK, which doesn't run in the Workers runtime - same
@@ -5409,6 +5615,7 @@ async function handleStripeWebhook(request, env) {
 
   try {
     await applyStripeEventToContractInvoices(env, event, billingMode);
+    await applyPaymentPlanEvent(env, event, billingMode);
   } catch (e) {
     // Still acknowledge with 200 below - a bug in our own processing
     // shouldn't make Stripe retry-storm this event. Logged here for

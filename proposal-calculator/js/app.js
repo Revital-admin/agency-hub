@@ -45,9 +45,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   const genPaymentLinkLabel = document.getElementById('genPaymentLinkLabel');
   const genDepositRow = document.getElementById('genDepositRow');
   const genDepositPercent = document.getElementById('genDepositPercent');
-  // Deposit % box only matters for the deposit+balance link type.
+  const genBalanceDueDays = document.getElementById('genBalanceDueDays');
+  const genPlanDueRow = document.getElementById('genPlanDueRow');
+  const genTestMode = document.getElementById('genTestMode');
+  // Deposit %, balance-due-days and test-mode only matter for the two
+  // deposit+balance link types; the due-days box only for the one-invoice
+  // plan (the separate-link version makes its balance link on delivery).
   const syncDepositRow = () => {
-    if (genDepositRow && genPaymentLinkType) genDepositRow.style.display = genPaymentLinkType.value === 'deposit' ? 'block' : 'none';
+    const t = genPaymentLinkType ? genPaymentLinkType.value : '';
+    if (genDepositRow) genDepositRow.style.display = (t === 'deposit' || t === 'plan') ? 'block' : 'none';
+    if (genPlanDueRow) genPlanDueRow.style.display = t === 'plan' ? 'block' : 'none';
   };
   if (genPaymentLinkType) genPaymentLinkType.addEventListener('change', syncDepositRow);
   syncDepositRow();
@@ -493,8 +500,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const monthlyNum = parseInt((totalMonthlyEl.textContent || '').replace(/[^0-9]/g, '')) || 0;
       const setupNum = parseInt((totalSetupEl.textContent || '').replace(/[^0-9]/g, '')) || 0;
       const needsMonthly = billingType === 'recurring' || billingType === 'combined';
-      const needsSetup = billingType === 'one_time' || billingType === 'combined' || billingType === 'deposit';
+      const needsSetup = billingType === 'one_time' || billingType === 'combined' || billingType === 'deposit' || billingType === 'plan';
       const depositPct = Math.min(95, Math.max(5, parseInt(genDepositPercent && genDepositPercent.value, 10) || 50));
+      const balanceDays = Math.min(365, Math.max(1, parseInt(genBalanceDueDays && genBalanceDueDays.value, 10) || 30));
+      // Test mode only applies to the deposit types; every other link type
+      // stays live-only, exactly as before.
+      const isDepositType = billingType === 'deposit' || billingType === 'plan';
+      const linkMode = isDepositType && genTestMode && genTestMode.checked ? 'test' : 'live';
 
       if (!clientName) { setStatus('Enter a client name first.', true); return; }
       if (needsMonthly && !monthlyNum) { setStatus('No monthly total yet - select services above first.', true); return; }
@@ -506,12 +518,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const amountDesc = billingType === 'combined'
         ? `a $${setupNum.toLocaleString()} setup fee plus $${monthlyNum.toLocaleString()}/mo`
-        : billingType === 'deposit'
-          ? `a ${depositPct}% deposit of $${(Math.round(setupNum * depositPct) / 100).toLocaleString()} now (project total $${setupNum.toLocaleString()}; the balance link is created later in Contract & Invoice Tracker)`
-          : billingType === 'one_time'
-            ? `a one-time $${setupNum.toLocaleString()} charge`
-            : `$${monthlyNum.toLocaleString()}/mo`;
-      const confirmed = confirm(`This creates a LIVE Stripe payment link for ${clientName} - ${amountDesc}. Once they check out, they'll actually be charged. Continue?`);
+        : billingType === 'plan'
+          ? `one invoice for $${setupNum.toLocaleString()}: a ${depositPct}% deposit of $${(Math.round(setupNum * depositPct) / 100).toLocaleString()} due now and the $${(Math.round(setupNum * (100 - depositPct)) / 100).toLocaleString()} balance due in ${balanceDays} days`
+          : billingType === 'deposit'
+            ? `a ${depositPct}% deposit of $${(Math.round(setupNum * depositPct) / 100).toLocaleString()} now (project total $${setupNum.toLocaleString()}; the balance link is created later in Contract & Invoice Tracker)`
+            : billingType === 'one_time'
+              ? `a one-time $${setupNum.toLocaleString()} charge`
+              : `$${monthlyNum.toLocaleString()}/mo`;
+      const confirmed = confirm(linkMode === 'test'
+        ? `This creates a TEST Stripe link for ${clientName} - ${amountDesc}. No real charge. Continue?`
+        : `This creates a LIVE Stripe payment link for ${clientName} - ${amountDesc}. Once they check out, they'll actually be charged. Continue?`);
       if (!confirmed) return;
 
       genPaymentLinkBtn.disabled = true;
@@ -525,15 +541,17 @@ document.addEventListener('DOMContentLoaded', async () => {
           monthlyAmount: needsMonthly ? monthlyNum : undefined,
           setupAmount: needsSetup ? setupNum : undefined,
           serviceLabel,
-          depositPercent: billingType === 'deposit' ? depositPct : undefined,
-          mode: 'live'
+          depositPercent: isDepositType ? depositPct : undefined,
+          balanceDueDays: billingType === 'plan' ? balanceDays : undefined,
+          mode: linkMode
         });
         if (propStripeUrl) propStripeUrl.value = result.checkoutUrl;
         saveState();
+        const modeWord = linkMode === 'test' ? 'Test' : 'Live';
         setStatus(result.isNewRecord
-          ? `Live link created and added to Contract & Invoice Tracker as a new client.`
-          : `Live link created and saved to ${clientName}'s existing Tracker record.`, false);
-        if (window.parent.showBanner) window.parent.showBanner('success', `Live payment link created for ${clientName}.`);
+          ? `${modeWord} link created and added to Contract & Invoice Tracker as a new client.`
+          : `${modeWord} link created and saved to ${clientName}'s existing Tracker record.`, false);
+        if (window.parent.showBanner) window.parent.showBanner('success', `${modeWord} payment link created for ${clientName}.`);
       } catch (e) {
         setStatus(e.message || "Couldn't generate a payment link.", true);
       } finally {

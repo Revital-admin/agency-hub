@@ -390,7 +390,7 @@ function billingCellHtml(r) {
     amountText = parts.join(' + ');
   } else if (billingType === 'one_time') {
     amountText = rb.setupAmount ? formatCurrency(Number(rb.setupAmount)) + ' one-time' : '';
-  } else if (billingType === 'deposit') {
+  } else if (billingType === 'deposit' || billingType === 'plan') {
     const total = Number(rb.projectTotal) || 0;
     const dep = Number(rb.depositAmount) || 0;
     const bal = Number(rb.balanceAmount) || 0;
@@ -409,6 +409,22 @@ function billingCellHtml(r) {
         ${badge}
         <div class="billing-link-row">
           <button class="billing-copy-link-btn" data-url="${rb.checkoutUrl}">Copy billing link</button>
+        </div>
+      </div>
+    `;
+  }
+  // One-invoice payment plan (billingType "plan"): the same hosted invoice
+  // link takes both payments and never expires, so there is no balance
+  // link to create - just show when the balance is due and keep the link
+  // copyable in case the client needs it again.
+  if (billingType === 'plan' && rb.status === 'deposit_paid') {
+    const dueTxt = rb.balanceDueDate ? ` Balance due ${rb.balanceDueDate}.` : '';
+    return `
+      <div>
+        ${badge}
+        <div class="billing-link-row">
+          <span style="font-size: 11px; color: var(--color-text-muted);">Same invoice link;${dueTxt} Stripe sends reminders.</span>
+          ${rb.checkoutUrl ? `<button class="billing-copy-link-btn" data-url="${rb.checkoutUrl}">Copy invoice link</button>` : ''}
         </div>
       </div>
     `;

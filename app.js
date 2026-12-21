@@ -5485,9 +5485,14 @@ async function getContractInvoiceRecords() {
 //   - "deposit" (Dec 2026) - setupAmount is the FULL project fee; only
 //     depositPercent of it (default 50) is charged now. The balance link is
 //     made later from Contract & Invoice Tracker once the work is delivered.
-async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent }) {
+//   - "plan" (Dec 2026) - same deposit/balance split, but as ONE Stripe
+//     invoice with a payment plan (deposit due now, balance due in
+//     balanceDueDays) via /api/billing/create-payment-plan-invoice. One link
+//     for both payments, no 24h expiry, Stripe sends the reminders. Preferred
+//     over "deposit"; needs Stripe's invoice payment plans enabled.
+async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent, balanceDueDays }) {
   const name = (clientName || '').trim();
-  const type = ['one_time', 'combined', 'deposit'].includes(billingType) ? billingType : 'recurring';
+  const type = ['one_time', 'combined', 'deposit', 'plan'].includes(billingType) ? billingType : 'recurring';
   const monthly = Number(monthlyAmount) || 0;
   const setup = Number(setupAmount) || 0;
   const needsMonthly = type === 'recurring' || type === 'combined';
@@ -5527,6 +5532,51 @@ async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmo
   const clientKey = Object.keys(clients).find(k => k.trim().toLowerCase() === name.toLowerCase());
   const clientRecord = clientKey ? clients[clientKey] : null;
   const clientEmail = (clientRecord && clientRecord.portalConfig && clientRecord.portalConfig.clientContactEmail) || '';
+
+  if (type === 'plan') {
+    const days = Math.min(365, Math.max(1, Math.round(Number(balanceDueDays)) || 30));
+    const prevCustomerId = record.recurringBilling && record.recurringBilling.mode === billingMode ? record.recurringBilling.stripeCustomerId : null;
+    const planRes = await fetch('/api/billing/create-payment-plan-invoice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recordId: record.id,
+        clientName: name,
+        clientEmail,
+        projectTotal: setup,
+        depositPercent: pct,
+        balanceDueDays: days,
+        serviceLabel: serviceLabel || '',
+        mode: billingMode,
+        stripeCustomerId: prevCustomerId || undefined
+      })
+    });
+    const planData = await planRes.json();
+    if (!planRes.ok) throw new Error(planData.error || 'Request failed');
+
+    const dueDate = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+    record.recurringBilling = {
+      status: 'pending_checkout',
+      billingType: 'plan',
+      monthlyAmount: null,
+      setupAmount: planData.depositAmount,
+      projectTotal: setup,
+      depositPercent: pct,
+      depositAmount: planData.depositAmount,
+      balanceAmount: planData.balanceAmount,
+      balanceDueDate: dueDate,
+      serviceLabel: serviceLabel || '',
+      checkoutUrl: planData.hostedInvoiceUrl,
+      stripeInvoiceId: planData.invoiceId,
+      stripePaymentPlanId: planData.paymentPlanId,
+      stripeCustomerId: planData.customerId,
+      stripeSubscriptionId: null,
+      mode: billingMode
+    };
+    const { id: planRecId, ...planRest } = record;
+    await window.firebaseSetDocFromJSON(window.firebaseDoc(window.firebaseDb, "contractInvoiceRecords", planRecId), JSON.stringify(planRest));
+    return { checkoutUrl: planData.hostedInvoiceUrl, isNewRecord };
+  }
 
   const res = await fetch('/api/billing/create-subscription-checkout', {
     method: 'POST',

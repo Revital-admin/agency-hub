@@ -62,11 +62,17 @@
           <option value="recurring">Monthly Retainer Only</option>
           <option value="one_time">One-Time Fee Only</option>
           <option value="combined">Setup Fee + Monthly Retainer (billed together)</option>
-          <option value="deposit">Project: Deposit now, balance on delivery</option>
+          <option value="plan">Project: Deposit + balance on ONE Stripe invoice (recommended)</option>
+          <option value="deposit">Project: Deposit link now, separate balance link later (backup)</option>
         </select>
         <div id="genDepositRow" style="display: none; margin-bottom: 6px;">
-          <label style="font-size: 12px;">Deposit % of the One-Time Setup Fee (balance link is made later in Contract &amp; Invoice Tracker)</label>
-          <input type="number" id="genDepositPercent" class="num-input" min="5" max="95" step="5" value="50">
+          <label style="font-size: 12px;">Deposit % of the One-Time Setup Fee</label>
+          <input type="number" id="genDepositPercent" class="num-input" min="5" max="95" step="5" value="50" style="margin-bottom: 6px;">
+          <div id="genPlanDueRow">
+            <label style="font-size: 12px;">Balance due in (days from today)</label>
+            <input type="number" id="genBalanceDueDays" class="num-input" min="1" max="365" step="1" value="30" style="margin-bottom: 6px;">
+          </div>
+          <label style="font-size: 12px; display: flex; gap: 6px; align-items: center;"><input type="checkbox" id="genTestMode"> Test mode (no real charge, Stripe test keys)</label>
         </div>
         <input type="text" id="genPaymentLinkLabel" class="num-input" placeholder="Service label (optional) - e.g. AV &amp; Production Services" style="margin-bottom: 6px;">
         <button type="button" id="genPaymentLinkBtn" class="btn-copy" style="width: 100%; margin-bottom: 4px;">Generate Live Payment Link</button>
@@ -712,6 +718,6 @@
   <script src="../shared-number-format.js?v=1"></script>
   <script src="../shared/pdf-logo.js?v=1"></script>
   <script src="../shared/pdf-report.js?v=9"></script>
-  <script src="js/app.js?v=77"></script>
+  <script src="js/app.js?v=78"></script>
 </body>
 </html>

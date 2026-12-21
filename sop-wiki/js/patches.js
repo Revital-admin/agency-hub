@@ -599,4 +599,22 @@ const SOP_PATCHES = [
       }
     ]
   },
+  {
+    id: "2026-12-payment-plan-v1",
+    ops: [
+      {
+        type: "prepend",
+        sopId: "sop-invoice-and-billing-sop",
+        html: SOP_PATCH_NOTE(`
+<h3>Preferred: deposit + balance on ONE Stripe invoice</h3>
+<ul>
+<li><strong>How:</strong> Proposal Calculator &rarr; Stripe Payment Link &rarr; <em>Project: Deposit + balance on ONE Stripe invoice</em>. Set the deposit % and the days until the balance is due (default 30), then Generate. Send the client the one invoice link.</li>
+<li><strong>What the client sees:</strong> one Stripe invoice with two installments: the deposit due now and the balance due on the date you set. The same link works for both payments and does not expire. Stripe sends the installment reminders.</li>
+<li><strong>Tracking:</strong> the Tracker row shows <em>Deposit Paid</em> after the first installment and <em>Paid in full</em> after the second, with invoices@ and the account manager emailed on each change. No balance link needs to be created.</li>
+<li><strong>Testing:</strong> tick <em>Test mode</em> before generating to make a test-mode invoice. Never send a test link to a client.</li>
+<li><strong>Fallback:</strong> if Stripe payment plans are unavailable, use the two-link option (deposit link now, balance link on delivery) described below.</li>
+</ul>`)
+      }
+    ]
+  },
 ];
