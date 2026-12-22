@@ -5409,7 +5409,11 @@ async function verifyStripeWebhookSignatureWithSecret(secret, rawBody, sigHeader
 async function verifyStripeWebhookSignature(env, rawBody, sigHeader) {
   const candidates = [
     { mode: "test", secret: env.STRIPE_WEBHOOK_SECRET },
-    { mode: "live", secret: env.STRIPE_WEBHOOK_SECRET_LIVE }
+    { mode: "live", secret: env.STRIPE_WEBHOOK_SECRET_LIVE },
+    // Separate Stripe destinations (own signing secrets) for payment-plan
+    // events, which need a preview API version the main endpoints lack.
+    { mode: "test", secret: env.STRIPE_WEBHOOK_SECRET_PLANS },
+    { mode: "live", secret: env.STRIPE_WEBHOOK_SECRET_LIVE_PLANS }
   ].filter(c => c.secret);
   if (!candidates.length) throw new Error("Server missing STRIPE_WEBHOOK_SECRET/STRIPE_WEBHOOK_SECRET_LIVE secret");
 
