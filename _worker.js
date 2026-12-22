@@ -20,6 +20,117 @@ const ADMIN_EMAIL_DOMAIN = "revitalproductions.com";
 // any client data reaches a browser (see fetchAllClientsFromFirestore).
 const CLIENT_DOC_VERSION_FIELD = "_clientDocVersion";
 
+// ── Cloudflare Access identity hardening (Dec 2026) ──
+// Every admin handler in this file decides "is this a teammate?" from the
+// Cf-Access-Authenticated-User-Email request header. That header is only
+// trustworthy when the request really came through Cloudflare Access (the
+// hub.* hostname). This same Worker is ALSO served on
+// book.revitalproductions.com (outside Access, on purpose, so Stripe,
+// Resend, DocuSign and prospects can reach it) - there nothing guarantees
+// the header wasn't typed by the caller. So before any routing, every
+// request passes through normalizeAccessIdentity():
+//   1. Hostnames other than ACCESS_HOSTS (default hub.revitalproductions.com;
+//      override with a comma-separated ACCESS_HOSTS variable) have the
+//      identity headers STRIPPED, so every admin check fails there.
+//   2. Optional second layer: if CF_ACCESS_TEAM_DOMAIN (e.g.
+//      "yourteam.cloudflareaccess.com") and CF_ACCESS_AUD (the Access
+//      application's Audience tag) are set, the signed Cf-Access-Jwt-Assertion
+//      token is verified against Cloudflare's public keys and the email is
+//      taken from it; a missing/invalid token or an email that disagrees
+//      with the header strips the identity. Without those two variables the
+//      Worker behaves as before on hub.* (trusts Access's own header).
+// Public-by-design routes (booking, Stripe/Resend/DocuSign webhooks, portal
+// media GET, token-authenticated routes) never used this header, so they are
+// unaffected.
+const ACCESS_EMAIL_HEADER = "Cf-Access-Authenticated-User-Email";
+const ACCESS_JWT_HEADER = "Cf-Access-Jwt-Assertion";
+let accessJwksCache = null;
+
+function accessB64urlToBytes(s) {
+  let b = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (b.length % 4) b += "=";
+  const bin = atob(b);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function getAccessJwks(teamDomain, forceRefresh) {
+  const now = Date.now();
+  if (!forceRefresh && accessJwksCache && accessJwksCache.team === teamDomain && now - accessJwksCache.at < 3600000) {
+    return accessJwksCache.keys;
+  }
+  try {
+    const res = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
+    if (!res.ok) throw new Error("certs HTTP " + res.status);
+    const body = await res.json();
+    accessJwksCache = { team: teamDomain, at: now, keys: body.keys || [] };
+  } catch (e) {
+    // Keep serving a stale copy rather than locking everyone out on a blip.
+    if (accessJwksCache && accessJwksCache.team === teamDomain) return accessJwksCache.keys;
+    throw e;
+  }
+  return accessJwksCache.keys;
+}
+
+// Returns the verified lowercase email, or null if the token is not valid
+// for this Access application.
+async function verifyAccessJwt(token, env) {
+  const team = String(env.CF_ACCESS_TEAM_DOMAIN).replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const parts = String(token).split(".");
+  if (parts.length !== 3) return null;
+  const header = JSON.parse(new TextDecoder().decode(accessB64urlToBytes(parts[0])));
+  const payload = JSON.parse(new TextDecoder().decode(accessB64urlToBytes(parts[1])));
+  if (header.alg !== "RS256" || !header.kid) return null;
+  const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!aud.includes(env.CF_ACCESS_AUD)) return null;
+  if (payload.iss !== `https://${team}`) return null;
+  if (!payload.exp || payload.exp * 1000 < Date.now()) return null;
+  if (!payload.email) return null;
+
+  let keys = await getAccessJwks(team, false);
+  let jwk = keys.find(k => k.kid === header.kid);
+  if (!jwk) {
+    keys = await getAccessJwks(team, true);
+    jwk = keys.find(k => k.kid === header.kid);
+  }
+  if (!jwk) return null;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5", key,
+    accessB64urlToBytes(parts[2]),
+    new TextEncoder().encode(parts[0] + "." + parts[1])
+  );
+  return ok ? String(payload.email).toLowerCase() : null;
+}
+
+async function normalizeAccessIdentity(request, env) {
+  const claimed = request.headers.get(ACCESS_EMAIL_HEADER);
+  const jwt = request.headers.get(ACCESS_JWT_HEADER);
+  if (!claimed && !jwt) return request;
+
+  const host = new URL(request.url).hostname.toLowerCase();
+  const allowedHosts = String(env.ACCESS_HOSTS || "hub.revitalproductions.com")
+    .split(",").map(h => h.trim().toLowerCase()).filter(Boolean);
+  let trusted = allowedHosts.includes(host);
+
+  if (trusted && env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD) {
+    let verified = null;
+    try {
+      verified = jwt ? await verifyAccessJwt(jwt, env) : null;
+    } catch (e) {
+      console.error("Access JWT verification failed:", e && e.message);
+    }
+    if (!verified || (claimed && verified !== claimed.toLowerCase())) trusted = false;
+  }
+  if (trusted) return request;
+
+  const headers = new Headers(request.headers);
+  headers.delete(ACCESS_EMAIL_HEADER);
+  headers.delete(ACCESS_JWT_HEADER);
+  return new Request(request, { headers });
+}
+
 export default {
   // Cron Trigger (see [triggers] in wrangler.toml) - runs the Weekly
   // Agency Health Digest and the Daily Contractor Compliance Check on
@@ -47,6 +158,7 @@ export default {
   },
 
   async fetch(request, env, ctx) {
+    request = await normalizeAccessIdentity(request, env);
     const url = new URL(request.url);
 
     if (url.pathname === "/api/user") {
