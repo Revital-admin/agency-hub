@@ -2508,6 +2508,16 @@ function initSidebarScope() {
   function setScope(scope, opts) {
     if (scope !== "agency" && scope !== "client") scope = "client";
     sidebar.setAttribute("data-scope", scope);
+    // Some Agency tools (Proposal Calculator, Intake Request, Welcome Guide,
+    // ROI Projector, Kickoff Prep, ...) still read/write the ACTIVE client's
+    // record, so the picker stays visible in Agency view in a compact form
+    // (select only) with a label saying so, instead of silently hiding which
+    // client those tools are working on.
+    const wsLabel = document.querySelector(".client-workspace-selector .workspace-label");
+    if (wsLabel) {
+      if (!wsLabel.dataset.fullText) wsLabel.dataset.fullText = wsLabel.textContent;
+      wsLabel.textContent = scope === "agency" ? "Active client (used by proposal & intake tools)" : wsLabel.dataset.fullText;
+    }
     switchEl.querySelectorAll("[data-scope-btn]").forEach(b => {
       const on = b.getAttribute("data-scope-btn") === scope;
       b.classList.toggle("active", on);

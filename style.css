@@ -4063,7 +4063,14 @@ textarea {
 .sidebar-scope-switch .scope-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 .sidebar[data-scope="agency"] .nav-section[data-scope="client"],
-.sidebar[data-scope="client"] .nav-section[data-scope="agency"],
-.sidebar[data-scope="agency"] .client-workspace-selector {
+.sidebar[data-scope="client"] .nav-section[data-scope="agency"] {
   display: none !important;
 }
+/* Agency view keeps a compact client picker (select only): a few Agency
+   tools still save into the active client's record - see initSidebarScope. */
+.sidebar[data-scope="agency"] .client-workspace-selector .client-action-row,
+.sidebar[data-scope="agency"] .client-workspace-selector .client-last-edited-note {
+  display: none !important;
+}
+.sidebar[data-scope="agency"] .client-workspace-selector { margin-bottom: 16px; }
+.sidebar[data-scope="agency"] .client-workspace-selector .client-select-row { margin-bottom: 0; }
