@@ -942,6 +942,8 @@ function applyTeamAccessRestrictions(allowedSections) {
       activeItemHidden = true;
     }
   });
+  // Agency/Client switch: hide a scope button the viewer has nothing in.
+  try { if (window.refreshSidebarScopeAvailability) window.refreshSidebarScopeAvailability(); } catch (e) {}
 
   // The Team Access panel itself is only for full-access (unrestricted)
   // accounts - a restricted teammate should never see the tool that
@@ -1117,6 +1119,7 @@ function boot() {
   fetchCloudflareProfile();
   try { initTabNavigation(); } catch(e) { console.error("TabNav Error:", e); }
   try { initNavSectionToggles(); } catch(e) { console.error("NavSectionToggles Error:", e); }
+  try { initSidebarScope(); } catch(e) { console.error("SidebarScope Error:", e); }
   try { initSidebarRailMode(); } catch(e) { console.error("SidebarRailMode Error:", e); }
   try { initSidebarFooterToggle(); } catch(e) { console.error("SidebarFooterToggle Error:", e); }
   try { initMobileNavigation(); } catch(e) { console.error("MobileNav Error:", e); }
@@ -2473,6 +2476,85 @@ function initSidebarRailMode() {
       const section = btn.closest(".nav-section[data-section]");
       const slug = section && section.getAttribute("data-section");
       if (slug) setRailActiveSection(slug);
+    });
+  });
+}
+
+// ── Agency / Client sidebar switch (Dec 2026) ──
+// Each .nav-section carries data-scope="agency" (whole-business tools: Sales
+// Pipeline, Finance, Team Ops, Retention & Social Proof, Agency Globals) or
+// "client" (tools for whichever client is picked in the workspace selector).
+// style.css hides the sections and the client picker that don't belong to
+// the current scope; this code only decides WHICH scope is current:
+//   - the saved choice from the last visit, unless
+//   - the open tool lives in the other scope (reload, dashboard quick link,
+//     Cmd+K), in which case the scope follows the tool.
+// Team Access hides sections with inline display:none; a scope button is
+// disabled when the viewer has no visible section in it.
+const SIDEBAR_SCOPE_KEY = "REVITAL_HUB_SIDEBAR_SCOPE";
+
+function initSidebarScope() {
+  const sidebar = document.getElementById("sidebar");
+  const switchEl = document.getElementById("sidebarScopeSwitch");
+  if (!sidebar || !switchEl) return;
+
+  const scopeOfButton = (btn) => {
+    const sec = btn && btn.closest(".nav-section[data-scope]");
+    return sec ? sec.getAttribute("data-scope") : null;
+  };
+  const visibleSectionsIn = (scope) =>
+    Array.from(document.querySelectorAll(`.nav-section[data-scope="${scope}"]`)).filter(s => s.style.display !== "none");
+
+  function setScope(scope, opts) {
+    if (scope !== "agency" && scope !== "client") scope = "client";
+    sidebar.setAttribute("data-scope", scope);
+    switchEl.querySelectorAll("[data-scope-btn]").forEach(b => {
+      const on = b.getAttribute("data-scope-btn") === scope;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if (!opts || opts.save !== false) {
+      try { localStorage.setItem(SIDEBAR_SCOPE_KEY, scope); } catch (e) {}
+    }
+    // Rail mode shows one section's flyout at a time - when the user flips
+    // the switch by hand, open the first section of the new scope so the
+    // rail isn't left pointing at a section that was just hidden.
+    if (opts && opts.openFirst && sidebar.classList.contains("rail-mode")) {
+      const first = visibleSectionsIn(scope)[0];
+      if (first) setRailActiveSection(first.getAttribute("data-section"));
+    }
+  }
+
+  function refreshAvailability() {
+    switchEl.querySelectorAll("[data-scope-btn]").forEach(b => {
+      const has = visibleSectionsIn(b.getAttribute("data-scope-btn")).length > 0;
+      b.disabled = !has;
+      b.style.display = has ? "" : "none";
+    });
+    const current = sidebar.getAttribute("data-scope");
+    if (visibleSectionsIn(current).length === 0) {
+      const other = current === "agency" ? "client" : "agency";
+      if (visibleSectionsIn(other).length > 0) setScope(other, { save: false });
+    }
+  }
+  window.refreshSidebarScopeAvailability = refreshAvailability;
+
+  let saved = null;
+  try { saved = localStorage.getItem(SIDEBAR_SCOPE_KEY); } catch (e) {}
+  const activeBtn = document.querySelector(".nav-section .nav-item-btn.active");
+  setScope(scopeOfButton(activeBtn) || saved || "client", { save: false });
+  refreshAvailability();
+
+  switchEl.querySelectorAll("[data-scope-btn]").forEach(b => {
+    b.addEventListener("click", () => setScope(b.getAttribute("data-scope-btn"), { openFirst: true }));
+  });
+
+  // Opening any tool (sidebar, dashboard quick link, Cmd+K, restore) keeps
+  // the switch in step with where that tool lives.
+  document.querySelectorAll(".nav-item-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sc = scopeOfButton(btn);
+      if (sc && sc !== sidebar.getAttribute("data-scope")) setScope(sc);
     });
   });
 }

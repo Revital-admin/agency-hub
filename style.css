@@ -4022,3 +4022,48 @@ textarea {
   .top-utils-bar #exportPdfBtn .icon { display: none; }
   .main-content { padding-left: 10px; padding-right: 10px; }
 }
+
+/* ============================================================
+   AGENCY / CLIENT SIDEBAR SWITCH (Dec 2026)
+   Sections are tagged data-scope="agency|client" in index.html;
+   initSidebarScope() in app.js sets data-scope on #sidebar. Only the
+   sections of the current scope (and the client picker, for "client")
+   are shown. !important so it also wins over Team Access's inline
+   display:'' resets.
+   ============================================================ */
+.sidebar-scope-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.sidebar-scope-switch .scope-btn {
+  flex: 1;
+  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.sidebar-scope-switch .scope-btn:hover { color: var(--text-bright); }
+.sidebar-scope-switch .scope-btn.active {
+  background: rgba(246, 141, 95, 0.18);
+  color: var(--primary);
+}
+.sidebar-scope-switch .scope-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.sidebar[data-scope="agency"] .nav-section[data-scope="client"],
+.sidebar[data-scope="client"] .nav-section[data-scope="agency"],
+.sidebar[data-scope="agency"] .client-workspace-selector {
+  display: none !important;
+}
