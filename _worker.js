@@ -5320,6 +5320,12 @@ async function handleCreatePaymentPlanInvoice(request, env) {
   }
   const { recordId, clientName, clientEmail, projectTotal, serviceLabel, mode, stripeCustomerId } = payload || {};
   const billingMode = mode === "live" ? "live" : "test";
+  // A Stripe send_invoice needs a customer email. Checked here, before
+  // anything is created, so a missing one is a clear 400 and not a half-built
+  // customer + draft invoice that has to be cleaned up.
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(clientEmail || "").trim())) {
+    return jsonResponse({ error: "A valid client email is required for a payment-plan invoice (Stripe emails the invoice and reminders there)." }, 400);
+  }
   const depositPercent = Number(payload && payload.depositPercent);
   const balanceDueDays = Math.round(Number(payload && payload.balanceDueDays));
   if (!recordId || !clientName) return jsonResponse({ error: "recordId and clientName are required" }, 400);
@@ -5342,7 +5348,7 @@ async function handleCreatePaymentPlanInvoice(request, env) {
     if (!customerId) {
       const cp = new URLSearchParams();
       cp.append("name", clientName);
-      if (clientEmail) cp.append("email", clientEmail);
+      if (clientEmail) cp.append("email", String(clientEmail).trim());
       cp.append("metadata[hubRecordId]", recordId);
       cp.append("metadata[hubClientName]", clientName);
       customerId = (await stripeApiRequest(env, "customers", cp, billingMode, opts)).id;

@@ -48,6 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const genBalanceDueDays = document.getElementById('genBalanceDueDays');
   const genPlanDueRow = document.getElementById('genPlanDueRow');
   const genTestMode = document.getElementById('genTestMode');
+  const genClientEmail = document.getElementById('genClientEmail');
   // Deposit %, balance-due-days and test-mode only matter for the two
   // deposit+balance link types; the due-days box only for the one-invoice
   // plan (the separate-link version makes its balance link on delivery).
@@ -55,8 +56,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     const t = genPaymentLinkType ? genPaymentLinkType.value : '';
     if (genDepositRow) genDepositRow.style.display = (t === 'deposit' || t === 'plan') ? 'block' : 'none';
     if (genPlanDueRow) genPlanDueRow.style.display = t === 'plan' ? 'block' : 'none';
+    prefillClientEmail();
+    updateGenBtnLabel();
+  };
+  // The one-invoice plan is a Stripe "send invoice", which needs the
+  // client's email. Prefill it from the client's Contact Email in Client
+  // Portal Manager when we can find it (never overwrites what was typed).
+  const prefillClientEmail = () => {
+    if (!genClientEmail || genClientEmail.value.trim()) return;
+    try {
+      const nameEl = document.getElementById('propClientName');
+      const name = ((nameEl && nameEl.value) || '').trim().toLowerCase();
+      if (!name || !window.parent || typeof window.parent.getAllClients !== 'function') return;
+      const all = window.parent.getAllClients() || {};
+      const key = Object.keys(all).find(k => k.trim().toLowerCase() === name);
+      const email = key && all[key].portalConfig && all[key].portalConfig.clientContactEmail;
+      if (email) genClientEmail.value = email;
+    } catch (e) {}
+  };
+  // Button text says what the click will do: Test when the Test mode box is
+  // ticked on a deposit/plan link, Live otherwise.
+  const updateGenBtnLabel = () => {
+    if (!genPaymentLinkBtn || genPaymentLinkBtn.disabled) return;
+    const t = genPaymentLinkType ? genPaymentLinkType.value : '';
+    const isTest = (t === 'deposit' || t === 'plan') && genTestMode && genTestMode.checked;
+    genPaymentLinkBtn.textContent = isTest ? 'Generate TEST Payment Link' : 'Generate Live Payment Link';
   };
   if (genPaymentLinkType) genPaymentLinkType.addEventListener('change', syncDepositRow);
+  if (genTestMode) genTestMode.addEventListener('change', updateGenBtnLabel);
   syncDepositRow();
   const propAov = document.getElementById('propAov');
   const propConvRate = document.getElementById('propConvRate');
@@ -515,6 +542,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         setStatus("Can't generate a link outside the Hub.", true);
         return;
       }
+      const clientEmailVal = (genClientEmail && genClientEmail.value.trim()) || '';
+      if (billingType === 'plan' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmailVal)) {
+        setStatus("Enter the client's billing email first - Stripe emails the invoice and the balance reminder there.", true);
+        if (genClientEmail) genClientEmail.focus();
+        return;
+      }
 
       const amountDesc = billingType === 'combined'
         ? `a $${setupNum.toLocaleString()} setup fee plus $${monthlyNum.toLocaleString()}/mo`
@@ -543,6 +576,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           serviceLabel,
           depositPercent: isDepositType ? depositPct : undefined,
           balanceDueDays: billingType === 'plan' ? balanceDays : undefined,
+          clientEmail: billingType === 'plan' ? clientEmailVal : undefined,
           mode: linkMode
         });
         if (propStripeUrl) propStripeUrl.value = result.checkoutUrl;

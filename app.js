@@ -5582,7 +5582,7 @@ async function getContractInvoiceRecords() {
 //     balanceDueDays) via /api/billing/create-payment-plan-invoice. One link
 //     for both payments, no 24h expiry, Stripe sends the reminders. Preferred
 //     over "deposit"; needs Stripe's invoice payment plans enabled.
-async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent, balanceDueDays }) {
+async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent, balanceDueDays, clientEmail: clientEmailOverride }) {
   const name = (clientName || '').trim();
   const type = ['one_time', 'combined', 'deposit', 'plan'].includes(billingType) ? billingType : 'recurring';
   const monthly = Number(monthlyAmount) || 0;
@@ -5623,7 +5623,7 @@ async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmo
   const clients = getAllClients() || {};
   const clientKey = Object.keys(clients).find(k => k.trim().toLowerCase() === name.toLowerCase());
   const clientRecord = clientKey ? clients[clientKey] : null;
-  const clientEmail = (clientRecord && clientRecord.portalConfig && clientRecord.portalConfig.clientContactEmail) || '';
+  const clientEmail = (clientEmailOverride || '').trim() || (clientRecord && clientRecord.portalConfig && clientRecord.portalConfig.clientContactEmail) || '';
 
   if (type === 'plan') {
     const days = Math.min(365, Math.max(1, Math.round(Number(balanceDueDays)) || 30));
