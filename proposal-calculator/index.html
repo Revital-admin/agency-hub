@@ -35,6 +35,12 @@
         </h3>
         <p class="section-desc" style="margin-bottom: 16px;">Fill these out to populate the PDF template.</p>
         
+        <label>Pipeline lead (optional)</label>
+        <select id="propLeadPicker" class="num-input" style="margin-bottom: 4px;">
+          <option value="">Pick a Sales Pipeline lead to fill the name and email...</option>
+        </select>
+        <p id="propLeadHint" style="font-size: 11px; color: #8a887f; margin: 0 0 12px;">Leads come from Sales Pipeline Board. Closed Lost leads are hidden.</p>
+
         <label>Client Company Name</label>
         <input type="text" id="propClientName" class="num-input" placeholder="e.g. Acme Corp" style="margin-bottom: 12px;">
         
@@ -720,6 +726,6 @@
   <script src="../shared-number-format.js?v=1"></script>
   <script src="../shared/pdf-logo.js?v=1"></script>
   <script src="../shared/pdf-report.js?v=9"></script>
-  <script src="js/app.js?v=79"></script>
+  <script src="js/app.js?v=80"></script>
 </body>
 </html>

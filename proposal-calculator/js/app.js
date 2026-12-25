@@ -62,12 +62,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   // The one-invoice plan is a Stripe "send invoice", which needs the
   // client's email. Prefill it from the client's Contact Email in Client
   // Portal Manager when we can find it (never overwrites what was typed).
+  let pipelineLeads = [];
   const prefillClientEmail = () => {
     if (!genClientEmail || genClientEmail.value.trim()) return;
     try {
       const nameEl = document.getElementById('propClientName');
       const name = ((nameEl && nameEl.value) || '').trim().toLowerCase();
-      if (!name || !window.parent || typeof window.parent.getAllClients !== 'function') return;
+      if (!name) return;
+      // A Sales Pipeline lead with this name wins (prospects have no
+      // workspace yet); otherwise fall back to a client's Contact Email.
+      const lead = pipelineLeads.find(l => (l.name || '').trim().toLowerCase() === name && l.contactEmail);
+      if (lead) { genClientEmail.value = String(lead.contactEmail).trim(); return; }
+      if (!window.parent || typeof window.parent.getAllClients !== 'function') return;
       const all = window.parent.getAllClients() || {};
       const key = Object.keys(all).find(k => k.trim().toLowerCase() === name);
       const email = key && all[key].portalConfig && all[key].portalConfig.clientContactEmail;
@@ -428,6 +434,55 @@ document.addEventListener('DOMContentLoaded', async () => {
       inp.addEventListener('input', saveState);
     }
   });
+  if (genClientEmail) genClientEmail.addEventListener('input', saveState);
+
+  // Pipeline lead picker: prospects don't have a client workspace yet, so
+  // fill the proposal's name and billing email from Sales Pipeline Board
+  // (agency/salesPipeline, read-only here - this tool never writes leads).
+  const propLeadPicker = document.getElementById('propLeadPicker');
+  const propLeadHint = document.getElementById('propLeadHint');
+  const loadPipelineLeads = async () => {
+    if (!propLeadPicker) return;
+    if (!isEmbedded || !window.parent.firebaseDoc || !window.parent.firebaseDb || !window.parent.firebaseGetDoc) {
+      propLeadPicker.disabled = true;
+      return;
+    }
+    try {
+      const ref = window.parent.firebaseDoc(window.parent.firebaseDb, 'agency', 'salesPipeline');
+      const snap = await window.parent.firebaseGetDoc(ref);
+      const data = snap && snap.exists ? snap.data() : null;
+      pipelineLeads = ((data && data.list) || []).filter(l => l && l.name);
+    } catch (e) {
+      console.error("Couldn't load pipeline leads:", e);
+      if (propLeadHint) propLeadHint.textContent = "Couldn't load pipeline leads - type the name and email by hand.";
+      return;
+    }
+    propLeadPicker.length = 1; // keep the placeholder only, so a re-run never duplicates options
+    const open = pipelineLeads
+      .filter(l => !/closed\s*lost/i.test(l.stage || ''))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    open.forEach(l => {
+      const opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = l.name + (l.stage ? '  -  ' + l.stage.replace(/^[^\w]+/, '') : '');
+      propLeadPicker.appendChild(opt);
+    });
+    if (!open.length && propLeadHint) propLeadHint.textContent = 'No open leads in Sales Pipeline Board yet - add one there, or type the name below.';
+    prefillClientEmail();
+  };
+  if (propLeadPicker) {
+    propLeadPicker.addEventListener('change', () => {
+      const lead = pipelineLeads.find(l => String(l.id) === propLeadPicker.value);
+      if (!lead) return;
+      if (propClientName) propClientName.value = lead.name;
+      if (genClientEmail) genClientEmail.value = lead.contactEmail ? String(lead.contactEmail).trim() : '';
+      if (propClientName) propClientName.dispatchEvent(new Event('input', { bubbles: true }));
+      if (propLeadHint) propLeadHint.textContent = lead.contactEmail
+        ? 'Filled from the pipeline lead. Add a contact name below if you have one.'
+        : 'This lead has no email yet - add one in Sales Pipeline Board, or type the billing email under Stripe Payment Link.';
+    });
+  }
+  loadPipelineLeads();
 
   if (addCustomBtn) {
     addCustomBtn.addEventListener('click', () => {
@@ -831,6 +886,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       stripe: propStripeUrl ? propStripeUrl.value : "",
       billingLinkType: genPaymentLinkType ? genPaymentLinkType.value : "recurring",
       billingServiceLabel: genPaymentLinkLabel ? genPaymentLinkLabel.value : "",
+      billingEmail: genClientEmail ? genClientEmail.value : "",
       aov: propAov ? propAov.value : "",
       convRate: propConvRate ? propConvRate.value : "",
       startDate: propStartDate ? propStartDate.value : "",
@@ -861,6 +917,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (propStripeUrl && state.stripe) propStripeUrl.value = state.stripe;
         if (genPaymentLinkType && state.billingLinkType) { genPaymentLinkType.value = state.billingLinkType; syncDepositRow(); }
         if (genPaymentLinkLabel && state.billingServiceLabel) genPaymentLinkLabel.value = state.billingServiceLabel;
+        if (genClientEmail && state.billingEmail) genClientEmail.value = state.billingEmail;
         if (propAov && state.aov) setFormattedValue(propAov, state.aov);
         if (propConvRate && state.convRate) propConvRate.value = state.convRate;
         if (propStartDate && state.startDate) propStartDate.value = state.startDate;
