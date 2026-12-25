@@ -1110,6 +1110,150 @@ function initTeamAccessGate() {
   });
 }
 
+// ── Hub-wide live updates (Dec 2026) ──
+// Most tools read their Firestore data once, when their iframe loads, so a
+// teammate's edit, a Stripe payment webhook or the Worker saving something
+// only showed after a reload. This watches the shared documents each tool
+// reads and keeps tools fresh:
+//   - a change someone/something ELSE made (our own unconfirmed writes carry
+//     hasPendingWrites and are ignored; the first snapshot per source is just
+//     the initial state and ignored) marks the dependent tabs stale;
+//   - the tab on screen reloads its iframe once the person isn't typing in it
+//     and has no modal open (re-checked every few seconds until it's clear);
+//   - tabs not on screen reload the next time they're opened.
+// Tools that already keep themselves live (Activity Log, Health Dashboard,
+// Email Templates, SOP Wiki, Team Access, Contract & Invoice Tracker) and
+// edit-heavy form tools (Proposal Calculator, Service Pricing) are left out.
+// teamAccess/teamActivity are permission docs those tools watch themselves.
+const LIVE_TAB_SOURCES = {
+  "tab-dashboard": ["agency/teamRoster", "coll:contractInvoiceRecords", "agency/salesPipeline"],
+  "tab-accesslog": ["agency/accessLoginLog"],
+  "tab-adaccountlog": ["agency/adAccountLog"],
+  "tab-changeorder": ["agency/changeOrders"],
+  "tab-coldoutreach": ["agency/coldOutreachSequences"],
+  "tab-financialcenter": ["agency/financialCenter", "agency/subscriptionTracker"],
+  "tab-budgetpacing": ["coll:contractInvoiceRecords"],
+  "tab-mytimeoff": ["agency/teamRoster"],
+  "tab-portfolioshowcase": ["agency/portfolioShowcase"],
+  "tab-followuptracker": ["agency/proposalFollowUps"],
+  "tab-rawfootage": ["agency/rawFootageLog"],
+  "tab-referraltracker": ["agency/referrals"],
+  "tab-resourcebooking": ["coll:resourceBookings"],
+  "tab-revisionfeedback": ["agency/revisionFeedbackLog"],
+  "tab-revitalmarketing": ["agency/ownMarketing"],
+  "tab-runofshow": ["agency/runOfShow"],
+  "tab-pipelineboard": ["agency/salesPipeline"],
+  "tab-subscriptiontracker": ["agency/subscriptionTracker"],
+  "tab-teamroster": ["agency/teamRoster"],
+  "tab-teamtransitions": ["agency/teamTransitions"],
+  "tab-timeline": ["agency/timelineTemplates"],
+  "tab-vendorrental": ["agency/vendorRentalTracker"],
+  "tab-venuespecs": ["agency/venueTechSpecs"],
+  "tab-businessinsurance": ["agency/businessInsurance"]
+};
+const liveStaleTabs = new Set();
+const liveReloadTimers = {};
+let liveTabSyncStarted = false;
+
+function getTabIframe(tabId) {
+  return document.querySelector(`#${tabId} iframe`);
+}
+
+function reloadTabIframeNow(tabId) {
+  const iframe = getTabIframe(tabId);
+  if (!iframe) return;
+  try {
+    // Never-loaded (blank) iframes load themselves when first opened.
+    const href = iframe.contentWindow && iframe.contentWindow.location && iframe.contentWindow.location.href;
+    if (!href || href === "about:blank") return;
+    iframe.contentWindow.location.reload();
+  } catch (e) {
+    console.warn("Live-sync couldn't reload", tabId, e);
+  }
+}
+
+// True when reloading this tool right now would throw away something the
+// person is doing: typing in a field, or a modal/dialog open.
+function liveReloadBlocked(iframe) {
+  try {
+    const d = iframe.contentDocument;
+    if (!d || !d.body) return true;
+    const a = d.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+    if (d.querySelector("dialog[open]")) return true;
+    const win = iframe.contentWindow;
+    const nodes = d.querySelectorAll('[class*="modal"], [role="dialog"]');
+    for (const m of nodes) {
+      const cs = win.getComputedStyle(m);
+      if (cs.display !== "none" && cs.visibility !== "hidden" && m.offsetWidth > 0 && m.offsetHeight > 0 && parseFloat(cs.opacity || "1") > 0) return true;
+    }
+    return false;
+  } catch (e) {
+    return true;
+  }
+}
+
+function liveTabIsActive(tabId) {
+  const sec = document.getElementById(tabId);
+  return !!sec && sec.classList.contains("active");
+}
+
+function scheduleLiveRefresh(tabId, tries) {
+  if (liveReloadTimers[tabId]) clearTimeout(liveReloadTimers[tabId]);
+  liveReloadTimers[tabId] = setTimeout(() => {
+    delete liveReloadTimers[tabId];
+    if (!liveStaleTabs.has(tabId)) return;
+    if (!liveTabIsActive(tabId)) return; // reloads on next open instead
+    const iframe = getTabIframe(tabId);
+    if (!iframe) return;
+    if (liveReloadBlocked(iframe)) {
+      if ((tries || 0) < 60) scheduleLiveRefresh(tabId, (tries || 0) + 1); // ~3 min of 3s checks
+      return;
+    }
+    liveStaleTabs.delete(tabId);
+    reloadTabIframeNow(tabId);
+  }, tries ? 3000 : 1200);
+}
+
+function markTabsLiveStale(tabIds) {
+  tabIds.forEach(tabId => {
+    liveStaleTabs.add(tabId);
+    if (liveTabIsActive(tabId)) scheduleLiveRefresh(tabId, 0);
+  });
+}
+
+function initLiveTabSync() {
+  if (liveTabSyncStarted) return;
+  if (!(window.firebaseOnSnapshot && window.firebaseCollection && window.firebaseDb && window.firebaseDoc)) return;
+  liveTabSyncStarted = true;
+
+  const tabsBySource = {};
+  Object.keys(LIVE_TAB_SOURCES).forEach(tabId => {
+    LIVE_TAB_SOURCES[tabId].forEach(src => {
+      (tabsBySource[src] = tabsBySource[src] || []).push(tabId);
+    });
+  });
+
+  Object.keys(tabsBySource).forEach(src => {
+    const tabIds = Array.from(new Set(tabsBySource[src]));
+    let seenFirst = false;
+    const onChange = (snap) => {
+      if (!seenFirst) { seenFirst = true; return; } // initial state, not a change
+      if (snap && snap.metadata && snap.metadata.hasPendingWrites) return; // our own write
+      markTabsLiveStale(tabIds);
+    };
+    const onError = (err) => console.warn("Live tab sync listener error for " + src + ":", err && err.message);
+    try {
+      const ref = src.startsWith("coll:")
+        ? window.firebaseCollection(window.firebaseDb, src.slice(5))
+        : window.firebaseDoc(window.firebaseDb, "agency", src.split("/")[1]);
+      window.firebaseOnSnapshot(ref, onChange, onError);
+    } catch (e) {
+      console.warn("Live tab sync couldn't watch " + src + ":", e);
+    }
+  });
+}
+
 // boot() runs the rest of app init, but only once, and only after the
 // admin auth gate above has confirmed identity.
 let hasBooted = false;
@@ -1127,6 +1271,7 @@ function boot() {
   try { initAdminNotifBell(); } catch(e) { console.error("AdminNotifBell Error:", e); }
   try { loadAdminNotifications(); } catch(e) { console.error("AdminNotifications Error:", e); }
   try { initTeamAccessGate(); } catch(e) { console.error("TeamAccessGate Error:", e); }
+  try { initLiveTabSync(); } catch(e) { console.error("LiveTabSync Error:", e); }
   try { refreshAllViews(); } catch(e) { console.error("Refresh Error:", e); }
   // Overview Dashboard (tab-dashboard) is active by default at boot, so
   // no tab-click fires to trigger this the way it does for every other
@@ -2225,6 +2370,13 @@ function initTabNavigation() {
       // Lazy-load iframe if needed
       if (iframeNeedsReload[targetTab] === true) {
         refreshIframeTab(targetTab);
+      }
+
+      // Live-sync (see initLiveTabSync): this tab's data changed elsewhere
+      // while it wasn't showing - reload it now so it opens fresh.
+      if (typeof liveStaleTabs !== "undefined" && liveStaleTabs.has(targetTab)) {
+        liveStaleTabs.delete(targetTab);
+        reloadTabIframeNow(targetTab);
       }
 
       // Quick visual updates when entering tabs
