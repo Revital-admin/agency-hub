@@ -49,7 +49,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const genPlanDueRow = document.getElementById('genPlanDueRow');
   const genTestMode = document.getElementById('genTestMode');
   const genClientEmail = document.getElementById('genClientEmail');
-  const genSendEmail = document.getElementById('genSendEmail');
   // Deposit %, balance-due-days and test-mode only matter for the two
   // deposit+balance link types; the due-days box only for the one-invoice
   // plan (the separate-link version makes its balance link on delivery).
@@ -614,8 +613,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             : billingType === 'one_time'
               ? `a one-time $${setupNum.toLocaleString()} charge`
               : `$${monthlyNum.toLocaleString()}/mo`;
-      const emailWarn = (billingType === 'plan' && genSendEmail && genSendEmail.checked)
-        ? ` Stripe will also EMAIL the invoice to ${clientEmailVal} right now.` : '';
+      const emailWarn = billingType === 'plan'
+        ? ` Stripe will EMAIL the invoice to ${clientEmailVal} right now.` : '';
       const confirmed = confirm((linkMode === 'test'
         ? `This creates a TEST Stripe link for ${clientName} - ${amountDesc}. No real charge.`
         : `This creates a LIVE Stripe payment link for ${clientName} - ${amountDesc}. Once they check out, they'll actually be charged.`) + emailWarn + ' Continue?');
@@ -635,7 +634,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           depositPercent: isDepositType ? depositPct : undefined,
           balanceDueDays: billingType === 'plan' ? balanceDays : undefined,
           clientEmail: billingType === 'plan' ? clientEmailVal : undefined,
-          sendEmail: billingType === 'plan' && !!(genSendEmail && genSendEmail.checked),
+          sendEmail: billingType === 'plan',
           mode: linkMode
         });
         if (propStripeUrl) propStripeUrl.value = result.checkoutUrl;
