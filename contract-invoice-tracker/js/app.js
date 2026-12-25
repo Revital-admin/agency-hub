@@ -2244,6 +2244,71 @@ async function addTrackedClient() {
   }
 }
 
+// ── Live updates (Dec 2026) ──
+// The table used to read contractInvoiceRecords once, when the tab opened, so
+// a Stripe payment (deposit/balance/subscription webhook) or a teammate's
+// edit only showed after a reload. This listens to the collection and
+// refreshes the table when something actually changed.
+//   - Our own unconfirmed writes (hasPendingWrites) are ignored: the local
+//     `records` already hold that edit.
+//   - Nothing is re-rendered while a field in this tab has focus, so a note
+//     or date being typed is never wiped; the update is applied on blur.
+//   - The very first snapshot is skipped if empty, same "never replace real
+//     data with nothing" rule the parent Hub uses for client workspaces.
+let liveSnapshotSeen = false;
+let pendingLiveRecords = null;
+
+function stableRecordJson(o) {
+  return JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v))
+    ? Object.keys(v).sort().reduce((a, key) => { a[key] = v[key]; return a; }, {})
+    : v);
+}
+
+function isEditingField() {
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+}
+
+function applyLiveRecords(incoming) {
+  const incomingById = new Map(incoming.map(r => [r.id, r]));
+  const same = records.length === incoming.length
+    && records.every(r => incomingById.has(r.id) && stableRecordJson(incomingById.get(r.id)) === stableRecordJson(r));
+  if (same) return;
+  // Keep the current row order; changed rows are swapped in, new rows appended, removed rows dropped.
+  const kept = records.filter(r => incomingById.has(r.id)).map(r => incomingById.get(r.id));
+  const keptIds = new Set(kept.map(r => r.id));
+  incoming.forEach(r => { if (!keptIds.has(r.id)) kept.push(r); });
+  records = kept;
+  renderTable();
+}
+
+function startLiveRecordsSync() {
+  const ref = getRecordsCollectionRef();
+  if (!ref || typeof window.parent.firebaseOnSnapshot !== 'function') return;
+  window.parent.firebaseOnSnapshot(ref, (snap) => {
+    if (snap.metadata && snap.metadata.hasPendingWrites) return;
+    if (!liveSnapshotSeen) {
+      liveSnapshotSeen = true;
+      if (snap.empty && records.length > 0) return;
+    }
+    pendingLiveRecords = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    if (isEditingField()) return; // applied on focusout below
+    const toApply = pendingLiveRecords; pendingLiveRecords = null;
+    applyLiveRecords(toApply);
+  }, (err) => {
+    console.error("Live contract/invoice sync error:", err);
+  });
+  document.addEventListener('focusout', () => {
+    if (!pendingLiveRecords) return;
+    // Let the blur's own change handler (which saves the edit) run first.
+    setTimeout(() => {
+      if (!pendingLiveRecords || isEditingField()) return;
+      const toApply = pendingLiveRecords; pendingLiveRecords = null;
+      applyLiveRecords(toApply);
+    }, 600);
+  });
+}
+
 function initListeners() {
   el('addTrackedClientBtn').addEventListener('click', addTrackedClient);
   el('showClosedToggle').addEventListener('change', renderTable);
@@ -2258,6 +2323,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadRecords();
   renderTable();
   initListeners();
+  startLiveRecordsSync();
   await loadContractLibrary();
 
   // Same as the other trackers: the client-name autocomplete list is a
