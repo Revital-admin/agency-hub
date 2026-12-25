@@ -77,8 +77,9 @@
           <div id="genPlanDueRow">
             <label style="font-size: 12px;">Balance due in (days from today)</label>
             <input type="number" id="genBalanceDueDays" class="num-input" min="1" max="365" step="1" value="30" style="margin-bottom: 6px;">
-            <label style="font-size: 12px;">Client billing email (Stripe emails the invoice and reminders here)</label>
+            <label style="font-size: 12px;">Client billing email (Stripe sends reminders here; the invoice is emailed only if you tick the box below)</label>
             <input type="email" id="genClientEmail" class="num-input" placeholder="client@example.com" autocomplete="off" style="margin-bottom: 6px;">
+            <label style="font-size: 12px; display: flex; gap: 6px; align-items: center; margin-bottom: 6px;"><input type="checkbox" id="genSendEmail"> Also email the invoice to this address now (sent by Stripe)</label>
           </div>
           <label style="font-size: 12px; display: flex; gap: 6px; align-items: center;"><input type="checkbox" id="genTestMode"> Test mode (no real charge, Stripe test keys)</label>
         </div>
@@ -726,6 +727,6 @@
   <script src="../shared-number-format.js?v=1"></script>
   <script src="../shared/pdf-logo.js?v=1"></script>
   <script src="../shared/pdf-report.js?v=9"></script>
-  <script src="js/app.js?v=80"></script>
+  <script src="js/app.js?v=81"></script>
 </body>
 </html>

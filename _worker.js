@@ -5318,7 +5318,7 @@ async function handleCreatePaymentPlanInvoice(request, env) {
   } catch (e) {
     return jsonResponse({ error: "Invalid JSON body" }, 400);
   }
-  const { recordId, clientName, clientEmail, projectTotal, serviceLabel, mode, stripeCustomerId } = payload || {};
+  const { recordId, clientName, clientEmail, projectTotal, serviceLabel, mode, stripeCustomerId, sendEmail } = payload || {};
   const billingMode = mode === "live" ? "live" : "test";
   // A Stripe send_invoice needs a customer email. Checked here, before
   // anything is created, so a missing one is a clear 400 and not a half-built
@@ -5392,8 +5392,26 @@ async function handleCreatePaymentPlanInvoice(request, env) {
 
     const finalized = await stripeApiRequest(env, `invoices/${invoiceId}/finalize`, new URLSearchParams(), billingMode, opts);
 
+    // Finalizing does NOT email anyone (auto_advance is off on purpose, so
+    // nothing goes out until a person says so). When the caller ticked
+    // "email the invoice now", ask Stripe to send it to the customer. A
+    // failure here must not undo the invoice - the link still works - so it
+    // is reported back instead of thrown.
+    let emailSent = false;
+    let emailError = null;
+    if (sendEmail === true) {
+      try {
+        await stripeApiRequest(env, `invoices/${invoiceId}/send`, new URLSearchParams(), billingMode, opts);
+        emailSent = true;
+      } catch (sendErr) {
+        emailError = (sendErr && sendErr.message) || "Stripe could not send the invoice email";
+      }
+    }
+
     return jsonResponse({
       ok: true,
+      emailSent,
+      emailError,
       hostedInvoiceUrl: finalized.hosted_invoice_url,
       invoiceId,
       paymentPlanId: plan.id,

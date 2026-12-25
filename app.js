@@ -5582,7 +5582,7 @@ async function getContractInvoiceRecords() {
 //     balanceDueDays) via /api/billing/create-payment-plan-invoice. One link
 //     for both payments, no 24h expiry, Stripe sends the reminders. Preferred
 //     over "deposit"; needs Stripe's invoice payment plans enabled.
-async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent, balanceDueDays, clientEmail: clientEmailOverride }) {
+async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmount, billingType, serviceLabel, mode, depositPercent, balanceDueDays, clientEmail: clientEmailOverride, sendEmail }) {
   const name = (clientName || '').trim();
   const type = ['one_time', 'combined', 'deposit', 'plan'].includes(billingType) ? billingType : 'recurring';
   const monthly = Number(monthlyAmount) || 0;
@@ -5640,7 +5640,8 @@ async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmo
         balanceDueDays: days,
         serviceLabel: serviceLabel || '',
         mode: billingMode,
-        stripeCustomerId: prevCustomerId || undefined
+        stripeCustomerId: prevCustomerId || undefined,
+        sendEmail: sendEmail === true
       })
     });
     const planData = await planRes.json();
@@ -5667,7 +5668,7 @@ async function generateProposalPaymentLink({ clientName, monthlyAmount, setupAmo
     };
     const { id: planRecId, ...planRest } = record;
     await window.firebaseSetDocFromJSON(window.firebaseDoc(window.firebaseDb, "contractInvoiceRecords", planRecId), JSON.stringify(planRest));
-    return { checkoutUrl: planData.hostedInvoiceUrl, isNewRecord };
+    return { checkoutUrl: planData.hostedInvoiceUrl, isNewRecord, emailSent: !!planData.emailSent, emailError: planData.emailError || null };
   }
 
   const res = await fetch('/api/billing/create-subscription-checkout', {

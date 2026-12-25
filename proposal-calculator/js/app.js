@@ -49,6 +49,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const genPlanDueRow = document.getElementById('genPlanDueRow');
   const genTestMode = document.getElementById('genTestMode');
   const genClientEmail = document.getElementById('genClientEmail');
+  const genSendEmail = document.getElementById('genSendEmail');
   // Deposit %, balance-due-days and test-mode only matter for the two
   // deposit+balance link types; the due-days box only for the one-invoice
   // plan (the separate-link version makes its balance link on delivery).
@@ -613,9 +614,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             : billingType === 'one_time'
               ? `a one-time $${setupNum.toLocaleString()} charge`
               : `$${monthlyNum.toLocaleString()}/mo`;
-      const confirmed = confirm(linkMode === 'test'
-        ? `This creates a TEST Stripe link for ${clientName} - ${amountDesc}. No real charge. Continue?`
-        : `This creates a LIVE Stripe payment link for ${clientName} - ${amountDesc}. Once they check out, they'll actually be charged. Continue?`);
+      const emailWarn = (billingType === 'plan' && genSendEmail && genSendEmail.checked)
+        ? ` Stripe will also EMAIL the invoice to ${clientEmailVal} right now.` : '';
+      const confirmed = confirm((linkMode === 'test'
+        ? `This creates a TEST Stripe link for ${clientName} - ${amountDesc}. No real charge.`
+        : `This creates a LIVE Stripe payment link for ${clientName} - ${amountDesc}. Once they check out, they'll actually be charged.`) + emailWarn + ' Continue?');
       if (!confirmed) return;
 
       genPaymentLinkBtn.disabled = true;
@@ -632,14 +635,18 @@ document.addEventListener('DOMContentLoaded', async () => {
           depositPercent: isDepositType ? depositPct : undefined,
           balanceDueDays: billingType === 'plan' ? balanceDays : undefined,
           clientEmail: billingType === 'plan' ? clientEmailVal : undefined,
+          sendEmail: billingType === 'plan' && !!(genSendEmail && genSendEmail.checked),
           mode: linkMode
         });
         if (propStripeUrl) propStripeUrl.value = result.checkoutUrl;
         saveState();
         const modeWord = linkMode === 'test' ? 'Test' : 'Live';
-        setStatus(result.isNewRecord
+        const emailNote = result.emailSent
+          ? ` Invoice emailed to ${clientEmailVal}.`
+          : (result.emailError ? ` The email did NOT send (${result.emailError}) - copy the link and send it yourself.` : '');
+        setStatus((result.isNewRecord
           ? `${modeWord} link created and added to Contract & Invoice Tracker as a new client.`
-          : `${modeWord} link created and saved to ${clientName}'s existing Tracker record.`, false);
+          : `${modeWord} link created and saved to ${clientName}'s existing Tracker record.`) + emailNote, !!result.emailError);
         if (window.parent.showBanner) window.parent.showBanner('success', `${modeWord} payment link created for ${clientName}.`);
       } catch (e) {
         setStatus(e.message || "Couldn't generate a payment link.", true);
