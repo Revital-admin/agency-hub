@@ -1906,6 +1906,9 @@ function createNewClient() {
 // "exists" (a workspace with that name is already there - nothing touched) or
 // "skipped" (unusable name). Seeds only what the lead already knows: the
 // name and the contact email.
+// Set by createClientFromWonDeal, read by handleDealClosedWon's notification.
+let wonProposalCarryNote = "";
+
 function createClientFromWonDeal(lead) {
   const name = ((lead && lead.name) || "").trim();
   if (!name) return "skipped";
@@ -1914,6 +1917,36 @@ function createClientFromWonDeal(lead) {
 
   const fresh = createClientBlankState(name);
   if (lead.contactEmail && fresh.portalConfig) fresh.portalConfig.clientContactEmail = String(lead.contactEmail).trim();
+
+  // Carry the prospect's saved proposal into the new workspace (Dec 2026).
+  // Proposal Calculator and the pre-sale tools save onto whichever workspace
+  // was active while the proposal was built, so before this the new client
+  // started with a blank proposal. A source is a DIFFERENT workspace whose
+  // saved proposal is for this exact company name. It is MOVED, not copied:
+  // the old copy would otherwise keep counting as an open proposal in the
+  // dashboard's Sales Pipeline Value. If more than one workspace holds a
+  // proposal for this name it's ambiguous, so nothing moves and the note says so.
+  wonProposalCarryNote = "";
+  try {
+    const wonKey = name.toLowerCase();
+    const sources = Object.keys(clientsDb).filter(k => {
+      const prop = clientsDb[k] && clientsDb[k].proposal;
+      return k.trim().toLowerCase() !== wonKey && prop && typeof prop.clientName === "string"
+        && prop.clientName.trim().toLowerCase() === wonKey && Object.keys(prop).length > 0;
+    });
+    if (sources.length === 1) {
+      const from = sources[0];
+      fresh.proposal = JSON.parse(JSON.stringify(clientsDb[from].proposal));
+      clientsDb[from].proposal = {};
+      pendingLocalClientEdits.add(from);
+      wonProposalCarryNote = ` Their saved proposal was moved over from "${from}".`;
+    } else if (sources.length > 1) {
+      wonProposalCarryNote = ` Saved proposals for this name exist on ${sources.length} workspaces (${sources.join(", ")}), so none were moved - copy the right one over by hand.`;
+    }
+  } catch (e) {
+    console.warn("Couldn't carry the proposal into the new client workspace:", e);
+  }
+
   clientsDb[name] = fresh;
   pendingLocalClientEdits.add(name);
   saveDatabase();
@@ -5254,7 +5287,7 @@ function handleDealClosedWon(lead) {
   let profileResult = "unavailable";
   try { profileResult = createClientFromWonDeal(lead); } catch (e) { console.warn('Auto-create client profile failed:', e); }
   const profileNote = profileResult === 'created'
-    ? "Their Hub client profile was created automatically (ClickUp + Drive folders are being set up)."
+    ? "Their Hub client profile was created automatically (ClickUp + Drive folders are being set up)." + wonProposalCarryNote
     : "Create their Hub client profile if it doesn't exist yet.";
   pushAdminNotification(
     'deal_won',
