@@ -526,6 +526,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   resetBtn.addEventListener('click', () => {
+    // Inside the Hub the proposal lives on the active client's record
+    // (parentClient.proposal), not in localStorage - clearing only
+    // localStorage left the saved proposal in place, so the reload below just
+    // restored it and "Reset" looked like it did nothing. Clear both.
+    if (isEmbedded && parentClient) {
+      if (!confirm('Reset the calculator? This clears the saved proposal for the active client (name, services, fees, billing email and link).')) return;
+      parentClient.proposal = {};
+      try {
+        window.parent.saveDatabase();
+        if (window.parent.renderDashboard) window.parent.renderDashboard();
+      } catch (e) { console.error("Reset couldn't save to the Hub:", e); }
+    }
     localStorage.removeItem('proposal-calc-state-v2');
     location.reload();
   });
