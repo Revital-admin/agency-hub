@@ -38,9 +38,8 @@
        Loaded before app.js (same defer-order reasoning as the Firebase
        scripts above) so RevitalPDF is guaranteed attached to window by
        the time app.js's own init runs. -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-  <script src="shared/pdf-report.js?v=9" defer></script>
-  <script src="app.js?v=206" defer></script>
+  <!-- Dec 2026: jsPDF + pdf-report.js now load on demand (ensurePdfLibs in app.js) - only Export PDF needs them. -->
+  <script src="app.js?v=207" defer></script>
 
 </head>
 <body>

@@ -1314,8 +1314,26 @@ function boot() {
 // rationale) - draws straight onto the jsPDF doc from the client's
 // SWOT/Brand Vault data instead of building then screenshotting an HTML
 // fragment.
+let pdfLibsPromise = null;
+function ensurePdfLibs() {
+  if (window.RevitalPDF) return Promise.resolve();
+  if (pdfLibsPromise) return pdfLibsPromise;
+  const load = (src) => new Promise((res, rej) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = res; el.onerror = () => rej(new Error('load failed: ' + src));
+    document.head.appendChild(el);
+  });
+  pdfLibsPromise = load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+    .then(() => load('shared/pdf-report.js?v=9'))
+    .catch(e => { pdfLibsPromise = null; throw e; });
+  return pdfLibsPromise;
+}
 function generateClientPDF() {
   const btn = document.getElementById('exportPdfBtn');
+  if (typeof window.RevitalPDF === 'undefined') {
+    ensurePdfLibs().then(generateClientPDF).catch(() => alert("PDF generator library failed to load. Please check your internet connection or disable ad-blockers."));
+    return;
+  }
   if (!activeClientName || !clientsDb[activeClientName]) {
     alert("Please select a client first!");
     return;
