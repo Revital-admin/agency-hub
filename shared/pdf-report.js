@@ -240,21 +240,49 @@
         doc.setTextColor.apply(doc, WHITE);
       }
       let cx = MARGIN + 8;
+      function drawHeader() {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+        if (LIGHT_STYLE) {
+          doc.setFillColor.apply(doc, CREAM);
+          doc.rect(MARGIN, y, CONTENT_W, 22, 'F');
+          doc.setDrawColor.apply(doc, ACCENT); doc.setLineWidth(1);
+          doc.line(MARGIN, y + 22, MARGIN + CONTENT_W, y + 22);
+          doc.setTextColor.apply(doc, DARK);
+        } else {
+          doc.setFillColor.apply(doc, DARK);
+          doc.rect(MARGIN, y, CONTENT_W, 22, 'F');
+          doc.setTextColor.apply(doc, WHITE);
+        }
+        let hx = MARGIN + 8;
+        headers.forEach(function (h, i) { doc.text(String(h).toUpperCase(), hx, y + 14); hx += colWidths[i]; });
+        y += 22;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      }
       headers.forEach(function (h, i) { doc.text(String(h).toUpperCase(), cx, y + 14); cx += colWidths[i]; });
       y += 22;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      const LH = 12.5;
       rowsArr.forEach(function (r, ri) {
-        const wrapped = r.map(function (cell, ci) { return doc.splitTextToSize(cell || '—', colWidths[ci] - 14); });
+        const wrapped = r.map(function (cell, ci) { return doc.splitTextToSize(cell || '\u2014', colWidths[ci] - 14); });
         const maxLines = Math.max.apply(null, wrapped.map(function (w) { return w.length; }));
-        const rowH = Math.max(24, maxLines * 12.5 + 12);
-        ensureSpace(rowH);
-        if (!LIGHT_STYLE && ri % 2 === 1) { doc.setFillColor.apply(doc, CREAM); doc.rect(MARGIN, y, CONTENT_W, rowH, 'F'); }
-        doc.setTextColor.apply(doc, DARK);
-        cx = MARGIN + 8;
-        wrapped.forEach(function (w, ci) { doc.text(w, cx, y + 14); cx += colWidths[ci]; });
-        doc.setDrawColor.apply(doc, LIGHT); doc.setLineWidth(0.5);
-        doc.line(MARGIN, y + rowH, MARGIN + CONTENT_W, y + rowH);
-        y += rowH;
+        // Long rows split across pages line-by-line (header repeats) instead of
+        // jumping whole to the next page and leaving a big blank gap.
+        let start = 0;
+        while (start < maxLines) {
+          let avail = Math.floor((PAGE_H - MARGIN - 16 - y - 12) / LH);
+          if (avail < Math.min(4, maxLines - start)) { newPage(); drawHeader(); avail = Math.floor((PAGE_H - MARGIN - 16 - y - 12) / LH); }
+          const take = Math.min(avail, maxLines - start);
+          const rowH = Math.max(24, take * LH + 12);
+          if (!LIGHT_STYLE && ri % 2 === 1) { doc.setFillColor.apply(doc, CREAM); doc.rect(MARGIN, y, CONTENT_W, rowH, 'F'); }
+          doc.setTextColor.apply(doc, DARK);
+          cx = MARGIN + 8;
+          wrapped.forEach(function (w, ci) { doc.text(w.slice(start, start + take), cx, y + 14); cx += colWidths[ci]; });
+          doc.setDrawColor.apply(doc, LIGHT); doc.setLineWidth(0.5);
+          doc.line(MARGIN, y + rowH, MARGIN + CONTENT_W, y + rowH);
+          y += rowH;
+          start += take;
+          if (start < maxLines) { newPage(); drawHeader(); }
+        }
       });
       y += 16;
     }
@@ -337,10 +365,13 @@
         doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, ACCENT);
         doc.text('STRATEGIC DIRECTION', MARGIN, y);
         y += 20;
-        doc.setFontSize(17); doc.setTextColor.apply(doc, DARK);
+        const longDir = String(o.direction).length > 160;
+        doc.setFontSize(longDir ? 12 : 17); doc.setTextColor.apply(doc, DARK);
+        if (longDir) doc.setFont('helvetica', 'normal');
         const dl = doc.splitTextToSize(sanitizeText(o.direction), CONTENT_W);
+        const dlh = longDir ? 17 : 22;
         doc.text(dl, MARGIN, y);
-        y += dl.length * 22 + 8;
+        y += dl.length * dlh + 8;
       }
       if (o.note) {
         doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, GRAY);

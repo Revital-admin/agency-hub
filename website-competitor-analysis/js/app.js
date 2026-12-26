@@ -573,8 +573,8 @@ function downloadPDF() {
     r.newPage();
     r.sectionHeader('Conclusion');
     r.paragraph('The strategic opportunity is synthesis, not imitation', { size: 10.5, italic: true, color: C.GRAY, spaceAfter: 10 });
-    const borrowRows = names.map(function(name, i) { return [rowText('takeaway', i) || '—', name]; });
-    r.tableBlock(['Borrow', 'From'], borrowRows, [r.CONTENT_W * 0.68, r.CONTENT_W * 0.32]);
+    const borrowRows = names.map(function(name, i) { return [name, rowText('takeaway', i) || '—']; });
+    r.tableBlock(['From', 'Borrow / avoid'], borrowRows, [r.CONTENT_W * 0.2, r.CONTENT_W * 0.8]);
     if (conclusion) r.calloutBox('Bottom Line', conclusion);
     r.paragraph('Prepared for internal strategy discussion.', { size: 8.5, italic: true, color: C.GRAY, spaceAfter: 0 });
     if (planRows.length || evidenceText) {
