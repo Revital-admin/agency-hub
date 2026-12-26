@@ -1665,6 +1665,7 @@ async function handleDocusignWebhook(request, env) {
         rec.contractStatus = "Signed";
         rec.contractSignedDate = rec.contractSignedDate || signedDate;
         await firestoreSetDoc(accessToken, projectId, recPath, rec);
+        await notifyReadyToCloseIfNeeded(env, accessToken, projectId, mapping.recordId, rec);
         recordNote = "\n\nThe Contract & Invoice Tracker record was marked Signed automatically. Set the renewal date there if this contract has one.";
       } else {
         recordNote = "\n\nNo matching Tracker record was found - update the contract status by hand.";
@@ -5434,6 +5435,48 @@ async function handleCreatePaymentPlanInvoice(request, env) {
   }
 }
 
+// ── "Ready to mark Closed Won" nudge (Dec 2026) ──
+// Nothing used to move a deal to Closed Won on its own, so the setup that
+// hangs off it (client workspace, ClickUp/Drive folders, Welcome + Intake
+// prompts, delivery handoff) waited until someone remembered. This fires ONE
+// internal email the moment a Tracker record is both Signed (DocuSign
+// webhook) and has its first payment in (Stripe: deposit paid, paid in full
+// or an active subscription) - whichever of the two lands second. It never
+// changes the pipeline itself; marking Closed Won stays a person's call.
+// Only for a client with an OPEN Sales Pipeline lead of the same name, so
+// existing clients' monthly payments never trigger it, and stamped on the
+// record (readyToCloseNotifiedAt) so it can never send twice.
+const READY_TO_CLOSE_BILLING_STATUSES = ["deposit_paid", "paid", "active"];
+
+async function notifyReadyToCloseIfNeeded(env, accessToken, projectId, recordId, record) {
+  try {
+    if (!record || record.readyToCloseNotifiedAt) return;
+    const rb = record.recurringBilling;
+    if (record.contractStatus !== "Signed" || !rb || READY_TO_CLOSE_BILLING_STATUSES.indexOf(rb.status) === -1) return;
+
+    record.readyToCloseNotifiedAt = new Date().toISOString(); // stamp first: a retry must never double-send
+    const { id: _ignored, ...stamped } = record;
+    await firestoreSetDoc(accessToken, projectId, `contractInvoiceRecords/${recordId}`, stamped);
+
+    const pipeline = await firestoreGetDoc(accessToken, projectId, "agency/salesPipeline");
+    const leads = (pipeline && Array.isArray(pipeline.list)) ? pipeline.list : [];
+    const name = (record.clientName || "").trim().toLowerCase();
+    const lead = leads.find(l => (l.name || "").trim().toLowerCase() === name);
+    if (!lead || /closed\s*won/i.test(lead.stage || "")) return;
+
+    const tag = rb.mode === "live" ? "" : "[TEST] ";
+    const recipients = Array.from(new Set(["invoices@revitalproductions.com"].concat(
+      (env.HEALTH_DIGEST_RECIPIENTS || "admin@revitalproductions.com").split(",").map(x => x.trim()).filter(Boolean)
+    )));
+    const subject = `${tag}Ready to mark Closed Won: ${record.clientName}`;
+    const text = `${tag}${record.clientName} has signed the contract and their first payment is in.\n\n` +
+      `Next: open Sales Pipeline Board and mark the deal Closed Won. That creates their Hub client workspace, sets up the ClickUp and Drive folders, and prompts the Welcome and Intake emails. Then complete the Sales -> Delivery Handoff in Kickoff Prep & Deck.\n\n- Revital Hub`;
+    await sendHealthDigestEmail(env, recipients, subject, null, text);
+  } catch (e) {
+    console.warn("Ready-to-close nudge failed (the record update itself already succeeded):", e);
+  }
+}
+
 // Applies payment_plan.installment_paid to the matching Tracker record
 // (Dec 2026). The event carries the whole PaymentPlan object including its
 // installments array, so status is derived from the installments
@@ -5484,6 +5527,7 @@ async function applyPaymentPlanEvent(env, event, billingMode) {
 
   const { id: recordId, ...recordRest } = record;
   await firestoreSetDoc(accessToken, projectId, `contractInvoiceRecords/${recordId}`, recordRest);
+  await notifyReadyToCloseIfNeeded(env, accessToken, projectId, recordId, record);
 
   if (newStatus === prevStatus) return;
   try {
@@ -5646,6 +5690,7 @@ async function applyStripeEventToContractInvoices(env, event, billingMode) {
 
   const { id: recordId, ...recordRest } = record;
   await firestoreSetDoc(accessToken, projectId, `contractInvoiceRecords/${recordId}`, recordRest);
+  await notifyReadyToCloseIfNeeded(env, accessToken, projectId, recordId, record);
 
   // Failed-payment alert - without this, a declined card only shows up as
   // a status change in the Tracker (same "Payment Failed" badge
