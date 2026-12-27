@@ -470,13 +470,21 @@ function downloadPDF() {
     if (sites.some(Boolean) || handles.some(Boolean)) {
       r.y += 10;
       r.paragraph('Who we reviewed', { size: 12, bold: true, spaceAfter: 8 });
-      r.tableBlock(['Tier', 'Brand', 'Handle', 'Website'],
-        names.map(function(n, i) { return [tiers[i], n, handles[i] || '-', sites[i] ? siteLabel(sites[i]) : '-']; }),
-        [r.CONTENT_W * 0.18, r.CONTENT_W * 0.28, r.CONTENT_W * 0.24, r.CONTENT_W * 0.30]);
+      const hasHandles = handles.some(Boolean);
+      if (hasHandles) {
+        r.tableBlock(['Tier', 'Brand', 'Handle', 'Website'],
+          names.map(function(n, i) { return [tiers[i], n, handles[i] || '-', sites[i] ? siteLabel(sites[i]) : '-']; }),
+          [r.CONTENT_W * 0.18, r.CONTENT_W * 0.28, r.CONTENT_W * 0.24, r.CONTENT_W * 0.30]);
+      } else {
+        r.tableBlock(['Tier', 'Brand', 'Website'],
+          names.map(function(n, i) { return [tiers[i], n, sites[i] ? siteLabel(sites[i]) : '-']; }),
+          [r.CONTENT_W * 0.22, r.CONTENT_W * 0.34, r.CONTENT_W * 0.44]);
+      }
     }
 
     if (priorities.length) {
       r.y += 8;
+      r.ensureSpace(110);
       r.paragraph('Immediate priorities', { size: 12, bold: true, spaceAfter: 8 });
       r.bulletList(priorities);
     }
