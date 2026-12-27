@@ -380,7 +380,19 @@
     }
     function save(filename) {
       footer();
-      doc.save(filename);
+      // Warn before saving a PDF built from out-of-date in-memory data (see
+      // checkActiveClientFresh in app.js). Falls straight through when the
+      // check isn't available or can't run.
+      var chk = null;
+      try {
+        if (global.parent && global.parent !== global && typeof global.parent.checkActiveClientFresh === 'function') chk = global.parent.checkActiveClientFresh;
+        else if (typeof global.checkActiveClientFresh === 'function') chk = global.checkActiveClientFresh;
+      } catch (e) { chk = null; }
+      if (!chk) { doc.save(filename); return; }
+      Promise.resolve().then(chk).then(function (r) {
+        if (r && r.stale && !global.confirm('This client has newer saved changes than this page is showing, so this PDF may be out of date.\n\nPress Cancel, reload the Hub (Cmd+Shift+R), then export again.\n\nPress OK to export this version anyway.')) return;
+        doc.save(filename);
+      }, function () { doc.save(filename); });
     }
 
     return {

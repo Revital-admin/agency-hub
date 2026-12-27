@@ -1324,7 +1324,7 @@ function ensurePdfLibs() {
     document.head.appendChild(el);
   });
   pdfLibsPromise = load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-    .then(() => load('shared/pdf-report.js?v=9'))
+    .then(() => load('shared/pdf-report.js?v=11'))
     .catch(e => { pdfLibsPromise = null; throw e; });
   return pdfLibsPromise;
 }
@@ -7124,6 +7124,29 @@ function getClientWorkspaceDocRef(clientName) {
   if (!window.firebaseDb || !window.firebaseDoc) return null;
   return window.firebaseDoc(window.firebaseDb, "clientWorkspaces", clientName);
 }
+
+// Dec 2026: used by shared/pdf-report.js right before a report is saved.
+// Reports are built from whatever this tab holds in memory; if another tab,
+// device or teammate saved newer data for the active client and this tab
+// hasn't applied it, the PDF would silently be an old version. Compares the
+// server's version number with the one this tab last confirmed. Never
+// blocks on errors (offline, no permission) - returns {stale:false}.
+window.checkActiveClientFresh = async function () {
+  try {
+    const name = activeClientName;
+    if (!name || !window.firebaseGetDoc) return { stale: false };
+    const ref = getClientWorkspaceDocRef(name);
+    if (!ref) return { stale: false };
+    const snap = await window.firebaseGetDoc(ref);
+    if (!snap || !snap.exists || !snap.exists()) return { stale: false };
+    const serverVersion = snap.data()[CLIENT_DOC_VERSION_FIELD];
+    const localVersion = clientWorkspaceVersions[name];
+    if (typeof serverVersion !== "number" || typeof localVersion !== "number") return { stale: false };
+    return { stale: serverVersion > localVersion };
+  } catch (e) {
+    return { stale: false };
+  }
+};
 
 function getClientWorkspacesMetaDocRef() {
   if (!window.firebaseDb || !window.firebaseDoc) return null;
