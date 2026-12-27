@@ -169,6 +169,46 @@ function daysBetween(fromStr, toStrVal) {
   return Math.round((to - from) / 86400000);
 }
 
+function syncInvoiceFieldsFromBilling(r, todayIso) {
+  // Dec 2026: project billing paid through Stripe (payment plan, deposit +
+  // balance, one-time) never touched the Tracker's own invoice columns, so a
+  // row could read "Paid in full" under Recurring Billing while Invoice still
+  // said "Not Sent / $0.00". Keeps those columns in step with the Stripe
+  // status. Monthly subscriptions are left alone (their invoiceAmount is the
+  // monthly figure people enter). A hand-typed amount is never overwritten:
+  // only an empty one, or one this function wrote itself, is updated.
+  // Returns true when anything changed.
+  const rb = r && r.recurringBilling;
+  if (!rb) return false;
+  const type = rb.billingType;
+  if (type !== 'plan' && type !== 'deposit' && type !== 'one_time') return false;
+  const today = todayIso || new Date().toISOString().slice(0, 10);
+  let changed = false;
+  const set = (k, v) => { if (r[k] !== v) { r[k] = v; changed = true; } };
+
+  const total = Number(rb.projectTotal) ||
+    ((Number(rb.depositAmount) || 0) + (Number(rb.balanceAmount) || 0)) ||
+    Number(rb.setupAmount) || 0;
+  if (total > 0 && (!r.invoiceAmount || r.invoiceAmountSynced === true)) {
+    set('invoiceAmount', total.toFixed(2));
+    set('invoiceAmountSynced', true);
+  }
+
+  const st = rb.status;
+  if (st === 'paid') {
+    if (r.invoiceStatus !== 'Paid') set('invoiceStatus', 'Paid');
+    if (!r.invoiceSentDate) set('invoiceSentDate', rb.depositPaidDate || today);
+    if (!r.invoicePaidDate) set('invoicePaidDate', rb.balancePaidDate || today);
+    if (!r.invoiceDueDate && rb.balanceDueDate) set('invoiceDueDate', rb.balanceDueDate);
+  } else if (st === 'deposit_paid' || st === 'pending_checkout') {
+    if (r.invoiceStatus === 'Not Sent') set('invoiceStatus', 'Sent');
+    if (!r.invoiceSentDate && r.invoiceStatus !== 'Not Sent') set('invoiceSentDate', today);
+    if (!r.invoiceDueDate && rb.balanceDueDate && type === 'plan') set('invoiceDueDate', rb.balanceDueDate);
+    if (!r.invoiceDueDate && rb.balanceDueDate && type === 'deposit' && st === 'deposit_paid') set('invoiceDueDate', rb.balanceDueDate);
+  }
+  return changed;
+}
+
 // Sweep every record and flip a stale "Sent" invoice to "Overdue" once
 // its due date has passed, so the status reflects reality without
 // anyone having to notice and update it by hand. Returns the list of
@@ -319,7 +359,9 @@ function renderSummary() {
   const renewalsValueEl = el('summaryRenewalsDueTotal');
   if (activeBillingEl) {
     const activeBillingTotal = records
-      .filter(r => r.contractStatus === 'Signed')
+      // One-time project billing (plan / deposit+balance / one-time) now fills
+      // invoiceAmount with the project total; that's not monthly billing.
+      .filter(r => r.contractStatus === 'Signed' && !(r.recurringBilling && ['plan', 'deposit', 'one_time'].indexOf(r.recurringBilling.billingType) !== -1))
       .reduce((sum, r) => sum + parseAmountToNumber(r.invoiceAmount), 0);
     activeBillingEl.textContent = formatCurrency(activeBillingTotal);
   }
@@ -458,6 +500,7 @@ function billingCellHtml(r) {
 }
 
 function renderTable() {
+  records.forEach(r => { if (syncInvoiceFieldsFromBilling(r)) saveOneRecord(r); });
   const changed = reconcileOverdueInvoices();
   changed.forEach(r => {
     saveOneRecord(r);

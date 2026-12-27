@@ -5477,6 +5477,46 @@ async function notifyReadyToCloseIfNeeded(env, accessToken, projectId, recordId,
   }
 }
 
+function syncInvoiceFieldsFromBilling(r) {
+  // Dec 2026: project billing paid through Stripe (payment plan, deposit +
+  // balance, one-time) never touched the Tracker's own invoice columns, so a
+  // row could read "Paid in full" under Recurring Billing while Invoice still
+  // said "Not Sent / $0.00". Keeps those columns in step with the Stripe
+  // status. Monthly subscriptions are left alone (their invoiceAmount is the
+  // monthly figure people enter). A hand-typed amount is never overwritten:
+  // only an empty one, or one this function wrote itself, is updated.
+  // Returns true when anything changed.
+  const rb = r && r.recurringBilling;
+  if (!rb) return false;
+  const type = rb.billingType;
+  if (type !== 'plan' && type !== 'deposit' && type !== 'one_time') return false;
+  const today = new Date().toISOString().slice(0, 10);
+  let changed = false;
+  const set = (k, v) => { if (r[k] !== v) { r[k] = v; changed = true; } };
+
+  const total = Number(rb.projectTotal) ||
+    ((Number(rb.depositAmount) || 0) + (Number(rb.balanceAmount) || 0)) ||
+    Number(rb.setupAmount) || 0;
+  if (total > 0 && (!r.invoiceAmount || r.invoiceAmountSynced === true)) {
+    set('invoiceAmount', total.toFixed(2));
+    set('invoiceAmountSynced', true);
+  }
+
+  const st = rb.status;
+  if (st === 'paid') {
+    if (r.invoiceStatus !== 'Paid') set('invoiceStatus', 'Paid');
+    if (!r.invoiceSentDate) set('invoiceSentDate', rb.depositPaidDate || today);
+    if (!r.invoicePaidDate) set('invoicePaidDate', rb.balancePaidDate || today);
+    if (!r.invoiceDueDate && rb.balanceDueDate) set('invoiceDueDate', rb.balanceDueDate);
+  } else if (st === 'deposit_paid' || st === 'pending_checkout') {
+    if (r.invoiceStatus === 'Not Sent') set('invoiceStatus', 'Sent');
+    if (!r.invoiceSentDate && r.invoiceStatus !== 'Not Sent') set('invoiceSentDate', today);
+    if (!r.invoiceDueDate && rb.balanceDueDate && type === 'plan') set('invoiceDueDate', rb.balanceDueDate);
+    if (!r.invoiceDueDate && rb.balanceDueDate && type === 'deposit' && st === 'deposit_paid') set('invoiceDueDate', rb.balanceDueDate);
+  }
+  return changed;
+}
+
 // Applies payment_plan.installment_paid to the matching Tracker record
 // (Dec 2026). The event carries the whole PaymentPlan object including its
 // installments array, so status is derived from the installments
@@ -5525,6 +5565,7 @@ async function applyPaymentPlanEvent(env, event, billingMode) {
     if (!rb.depositPaidDate) rb.depositPaidDate = today;
   }
 
+  syncInvoiceFieldsFromBilling(record);
   const { id: recordId, ...recordRest } = record;
   await firestoreSetDoc(accessToken, projectId, `contractInvoiceRecords/${recordId}`, recordRest);
   await notifyReadyToCloseIfNeeded(env, accessToken, projectId, recordId, record);
@@ -5688,6 +5729,7 @@ async function applyStripeEventToContractInvoices(env, event, billingMode) {
     return;
   }
 
+  syncInvoiceFieldsFromBilling(record);
   const { id: recordId, ...recordRest } = record;
   await firestoreSetDoc(accessToken, projectId, `contractInvoiceRecords/${recordId}`, recordRest);
   await notifyReadyToCloseIfNeeded(env, accessToken, projectId, recordId, record);

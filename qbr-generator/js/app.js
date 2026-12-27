@@ -118,7 +118,7 @@ async function renderReferrals(clientName) {
 }
 
 async function renderBilling(clientName) {
-  const list = await fetchAgencyList("contractInvoices");
+  const list = (isEmbedded && typeof window.parent.readContractInvoiceList === 'function') ? await window.parent.readContractInvoiceList() : [];
   const match = list.find(r => (r.clientName || '').toLowerCase() === clientName.toLowerCase());
   const listEl = el('billingSummaryBlock');
 

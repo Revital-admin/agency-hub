@@ -95,11 +95,9 @@ function calculateUxuiLetterGrade(pct) {
 
 async function fetchSignedClientNameSet() {
   const signed = new Set();
-  if (!window.parent.firebaseDb || !window.parent.firebaseDoc || !window.parent.firebaseGetDoc) return signed;
+  if (typeof window.parent.readContractInvoiceList !== 'function') return signed;
   try {
-    const ref = window.parent.firebaseDoc(window.parent.firebaseDb, "agency", "contractInvoices");
-    const snap = await window.parent.firebaseGetDoc(ref);
-    const list = (snap.exists && snap.data().list) || [];
+    const list = await window.parent.readContractInvoiceList();
     list.forEach(r => { if (r.clientName && r.contractStatus === "Signed") signed.add(r.clientName); });
   } catch (e) {
     console.warn("Couldn't load signed-client list for Sales Pipeline Value:", e);
@@ -280,10 +278,9 @@ async function renderLeadSourceRoi() {
   }
 
   let revenueByName = {};
-  if (window.parent.firebaseDb && window.parent.firebaseDb.collection) {
+  if (typeof window.parent.readContractInvoiceList === 'function') {
     try {
-      const snap = await window.parent.firebaseDb.collection("agency").doc("contractInvoices").get();
-      const list = (snap.exists && snap.data().list) || [];
+      const list = await window.parent.readContractInvoiceList();
       list.forEach(r => {
         if (r.contractStatus !== 'Signed') return;
         const amt = parsePhaseAmountToNumber(r.invoiceAmount);

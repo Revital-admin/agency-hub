@@ -2935,11 +2935,8 @@ function escapeHtmlCore(str) {
 // with it.
 async function fetchSignedClientNameSet() {
   const signed = new Set();
-  if (!window.firebaseDb || !window.firebaseDoc || !window.firebaseGetDoc) return signed;
   try {
-    const ref = window.firebaseDoc(window.firebaseDb, "agency", "contractInvoices");
-    const snap = await window.firebaseGetDoc(ref);
-    const list = (snap.exists && snap.data().list) || [];
+    const list = await readContractInvoiceList();
     list.forEach(r => { if (r.clientName && r.contractStatus === "Signed") signed.add(r.clientName); });
   } catch (e) {
     console.warn("Couldn't load signed-client list for Sales Pipeline Value:", e);
@@ -3115,8 +3112,7 @@ async function renderLeadSourceRoi() {
   let revenueByName = {};
   if (window.firebaseDb && window.firebaseDb.collection) {
     try {
-      const snap = await window.firebaseDb.collection("agency").doc("contractInvoices").get();
-      const list = (snap.exists && snap.data().list) || [];
+      const list = await readContractInvoiceList();
       list.forEach(r => {
         if (r.contractStatus !== 'Signed') return;
         const amt = parsePhaseAmountToNumber(r.invoiceAmount);
@@ -3575,8 +3571,7 @@ async function renderPhase2Preview() {
   let payingCount = 0;
   if (window.firebaseDb && window.firebaseDb.collection) {
     try {
-      const snap = await window.firebaseDb.collection("agency").doc("contractInvoices").get();
-      const list = (snap.exists && snap.data().list) || [];
+      const list = await readContractInvoiceList();
       const sandboxName = "Quick Sandbox (One-Offs)";
       const payingClientNames = new Set();
       list.forEach(r => {
@@ -3612,11 +3607,8 @@ async function renderPhase2Preview() {
 // independent use (My Clients' "needs attention" signals below).
 async function fetchOverdueInvoiceAmountsByClientName() {
   const byName = {};
-  if (!window.firebaseDb || !window.firebaseDoc || !window.firebaseGetDoc) return byName;
   try {
-    const ref = window.firebaseDoc(window.firebaseDb, "agency", "contractInvoices");
-    const snap = await window.firebaseGetDoc(ref);
-    const list = (snap.exists && snap.data().list) || [];
+    const list = await readContractInvoiceList();
     list.forEach(r => {
       if (r.clientName && r.invoiceStatus === "Overdue") {
         byName[r.clientName] = r.invoiceAmount || "";
@@ -5749,6 +5741,21 @@ async function migrateContractInvoicesIfNeeded() {
 // Tracker's own read logic. See getRecordsCollectionRef/loadRecords in
 // contract-invoice-tracker/js/app.js for the canonical version of this
 // same read.
+// Dec 2026: the Contract & Invoice Tracker moved from one agency/contractInvoices
+// document to a contractInvoiceRecords collection (see getContractInvoiceRecords),
+// but several dashboard/portal readers kept reading the old document, which is
+// no longer updated - so paid, signed and overdue state never reached them.
+// Everything that needs the list of contract/invoice records reads it here.
+async function readContractInvoiceList() {
+  try {
+    const r = await getContractInvoiceRecords();
+    return Array.isArray(r) ? r : [];
+  } catch (e) {
+    console.warn("Couldn't read contract/invoice records:", e);
+    return [];
+  }
+}
+
 async function getContractInvoiceRecords() {
   if (!window.firebaseDb || !window.firebaseCollection || !window.firebaseGetDocs) return [];
   try {
@@ -10205,8 +10212,7 @@ function foldInPendingApprovalComments(target, publicData) {
 async function fetchBillingSummaries() {
   const summaries = {};
   try {
-    const snap = await window.firebaseDb.collection("agency").doc("contractInvoices").get();
-    const list = (snap.exists && snap.data().list) || [];
+    const list = await readContractInvoiceList();
     list.forEach(rec => {
       if (!rec.clientName) return;
       summaries[rec.clientName] = {
