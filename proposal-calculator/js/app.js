@@ -933,7 +933,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (propWorking && state.working) propWorking.value = state.working;
         if (propOpps && state.opps) propOpps.value = state.opps;
         if (propStripeUrl && state.stripe) propStripeUrl.value = state.stripe;
-        if (genPaymentLinkType && state.billingLinkType) { genPaymentLinkType.value = state.billingLinkType; syncDepositRow(); }
+        if (genPaymentLinkType && state.billingLinkType) { genPaymentLinkType.value = (state.billingLinkType === 'deposit' ? 'plan' : state.billingLinkType); syncDepositRow(); } // 'deposit' (separate balance link) option was retired Dec 2026
         if (genPaymentLinkLabel && state.billingServiceLabel) genPaymentLinkLabel.value = state.billingServiceLabel;
         if (genClientEmail && state.billingEmail) genClientEmail.value = state.billingEmail;
         if (propAov && state.aov) setFormattedValue(propAov, state.aov);
