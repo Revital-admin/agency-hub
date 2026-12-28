@@ -2329,7 +2329,13 @@ function startLiveRecordsSync() {
   const ref = getRecordsCollectionRef();
   if (!ref || typeof window.parent.firebaseOnSnapshot !== 'function') return;
   window.parent.firebaseOnSnapshot(ref, (snap) => {
-    if (snap.metadata && snap.metadata.hasPendingWrites) return;
+    // Dec 2026: this used to skip any snapshot with pending local writes, on the
+    // theory that they were this tab's own saves. But the Proposal Calculator
+    // (and other tools) write contract/invoice records through the same
+    // Firestore connection, so a record they created never reached this table
+    // until a reload - the ack of a pending write doesn't fire a second
+    // snapshot. Our own saves already match local state, so applyLiveRecords'
+    // equality check makes them a no-op; no skip is needed.
     if (!liveSnapshotSeen) {
       liveSnapshotSeen = true;
       if (snap.empty && records.length > 0) return;

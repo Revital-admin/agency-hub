@@ -1239,7 +1239,14 @@ function initLiveTabSync() {
     let seenFirst = false;
     const onChange = (snap) => {
       if (!seenFirst) { seenFirst = true; return; } // initial state, not a change
-      if (snap && snap.metadata && snap.metadata.hasPendingWrites) return; // our own write
+      if (snap && snap.metadata && snap.metadata.hasPendingWrites) {
+        // A write from this tab. The tool being used is the one that made it, so
+        // leave that one alone - but any OTHER tool showing the same data (e.g. a
+        // record the Proposal Calculator just created) is now out of date and
+        // should reload the next time it is opened.
+        markTabsLiveStale(tabIds.filter(t => !liveTabIsActive(t)));
+        return;
+      }
       markTabsLiveStale(tabIds);
     };
     const onError = (err) => console.warn("Live tab sync listener error for " + src + ":", err && err.message);
