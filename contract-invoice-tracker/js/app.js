@@ -1594,7 +1594,21 @@ const CONTRACT_FIELD_SCHEMA = {
     { token: 'MONTHS_EARLY', label: 'Months Before Original End Date', default: () => '' },
     { token: 'PAYMENT_DAYS', label: 'Pay Total Within (days)', default: () => '' },
     { token: 'HANDOFF_DATE', label: 'Platform Access Handoff Complete By', default: () => '' },
-    { token: 'ASSET_DELIVERY_DATE', label: 'Asset Delivery Complete By', default: () => '' }
+    { token: 'ASSET_DELIVERY_DATE', label: 'Asset Delivery Complete By', default: () => '' },
+    { token: 'ET_DELIV_1', label: 'Will be completed, row 1: Deliverable', default: () => '' },
+    { token: 'ET_STATUS_1', label: 'Will be completed, row 1: Status', default: () => '' },
+    { token: 'ET_DELDATE_1', label: 'Will be completed, row 1: Delivery Date', default: () => '' },
+    { token: 'ET_DELIV_2', label: 'Will be completed, row 2: Deliverable', default: () => '' },
+    { token: 'ET_STATUS_2', label: 'Will be completed, row 2: Status', default: () => '' },
+    { token: 'ET_DELDATE_2', label: 'Will be completed, row 2: Delivery Date', default: () => '' },
+    { token: 'ET_NOT_DELIV_1', label: 'Will NOT be completed, row 1: Deliverable', default: () => '' },
+    { token: 'ET_REASON_1', label: 'Will NOT be completed, row 1: Reason', default: () => '' },
+    { token: 'ET_NOT_DELIV_2', label: 'Will NOT be completed, row 2: Deliverable', default: () => '' },
+    { token: 'ET_REASON_2', label: 'Will NOT be completed, row 2: Reason', default: () => '' },
+    { token: 'ET_FEES_OWED', label: 'Fees Owed Through Termination Date ($)', default: () => '' },
+    { token: 'ET_TERM_FEE', label: 'Early Termination Fee ($)', default: () => '' },
+    { token: 'ET_CREDITS', label: 'Credits or Adjustments ($)', default: () => '' },
+    { token: 'ET_TOTAL_DUE', label: 'Total Amount Due from Client ($)', default: () => '' }
   ],
   'White-Label & Agency Partner Agreement - Revital Productions.pdf': [
     { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
@@ -1625,7 +1639,15 @@ const CONTRACT_FIELD_SCHEMA = {
     { token: 'RENEWAL_END', label: 'Renewal End Date', default: () => '' },
     { token: 'RENEWAL_TERM', label: 'Renewal Term', default: () => '' },
     { token: 'MONTHLY_FEE', label: 'Monthly Fee Unchanged ($)', default: () => '' },
-    { token: 'NEW_PRICING_DATE', label: 'Effective Date of New Pricing', default: () => '' }
+    { token: 'NEW_PRICING_DATE', label: 'Effective Date of New Pricing', default: () => '' },
+    { token: 'RENEW_CHANGE', label: 'Changes table: Change', default: () => '' },
+    { token: 'RENEW_ORIGINAL', label: 'Changes table: Original', default: () => '' },
+    { token: 'RENEW_RENEWED', label: 'Changes table: Renewed', default: () => '' },
+    { token: 'RENEW_SERVICE', label: 'Fees table: Service', default: () => '' },
+    { token: 'RENEW_FEE_ORIG', label: 'Fees table: Original Fee ($)', default: () => '' },
+    { token: 'RENEW_FEE_NEW', label: 'Fees table: Renewed Fee ($)', default: () => '' },
+    { token: 'RENEW_TOTAL_ORIG', label: 'Fees table: Total Original ($)', default: () => '' },
+    { token: 'RENEW_TOTAL_NEW', label: 'Fees table: Total Renewed ($)', default: () => '' }
   ],
   'Statement of Work (Long Term) - Revital Productions.pdf': [
     { token: 'SOW_DATE', label: 'SOW Date', default: () => todayStr() },
@@ -1666,6 +1688,9 @@ const CONTRACT_FIELD_SCHEMA = {
   // Header date fields at the top right of the Model & Property Release.
   // Both are pre-filled (today / one year out) and editable in the panel.
   'Model & Property Release - Revital Productions.pdf': [
+    { token: 'RELEASE_DATE', label: 'Release Date (top of form)', default: () => todayStr() },
+    { token: 'PROJECT_NAME', label: 'Project Name', default: () => '' },
+    { token: 'RELEASE_CLIENT', label: 'Client (top of form)', default: (r) => r && r.clientName },
     { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
     { token: 'EXPIRATION_DATE', label: 'Expiration Date', default: () => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return toDateOnly(d).toISOString().slice(0, 10); } }
   ],
@@ -1791,10 +1816,22 @@ function getSelectedContractTemplates() {
 //     library documents never have guaranteed anchor tags, so mixing one in
 //     disqualifies the whole selection and hides the button (flat-PDF email
 //     attachment is still available for those either way).
+// The MSA used to go out only through its DocuSign Template (fixed fields,
+// no signer fill-ins or Revital countersign). Once a library copy carries
+// anchor tags (i.e. it was replaced with the new PDF and approved), it is
+// sent like every other document instead, so it gets the fill-in panel,
+// signer fields and Revital countersign. The Template path stays as the
+// fallback for a copy that isn't anchor-enabled yet.
+function isSoloTemplateSend(templates) {
+  return templates.length === 1
+    && !!(templates[0].docusignTemplateId && templates[0].docusignRoleName)
+    && !templates[0].docusignAnchorTags;
+}
+
 function updateDocusignButtonVisibility() {
   if (!sendContractDocusignBtn) return;
   const templates = getSelectedContractTemplates();
-  const soloMsa = templates.length === 1 && !!(templates[0].docusignTemplateId && templates[0].docusignRoleName);
+  const soloMsa = isSoloTemplateSend(templates);
   const allAnchorEligible = templates.length > 0 && templates.every(t => t.docusignAnchorTags);
   const hasDocusign = soloMsa || allAnchorEligible;
   sendContractDocusignBtn.style.display = hasDocusign ? 'flex' : 'none';
@@ -2169,7 +2206,7 @@ if (sendContractDocusignBtn) {
 
     const templates = getSelectedContractTemplates();
     if (!templates.length) return;
-    const soloMsa = templates.length === 1 && !!(templates[0].docusignTemplateId && templates[0].docusignRoleName);
+    const soloMsa = isSoloTemplateSend(templates);
     const allAnchorEligible = templates.every(t => t.docusignAnchorTags);
     if (!soloMsa && !allAnchorEligible) return;
 
@@ -2232,6 +2269,28 @@ function openContractFieldFillPanel(fields, templates, soloMsa, docusignMode) {
         <input type="text" id="cff_${f.token}" value="${escapeHtmlLocal(def)}">
       </div>`;
   }).join('');
+
+  // Model & Property Release only: optional parent/guardian signer, for a
+  // model under 18. Signs after the model, before Revital's countersign.
+  const hasModelRelease = templates.some(t => /model/i.test(t.filename || '') && /property release/i.test(t.filename || ''));
+  if (hasModelRelease) {
+    container.insertAdjacentHTML('beforeend', `
+      <div class="form-group" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border, #333);">
+        <label style="display:flex; gap:8px; align-items:center; cursor:pointer;">
+          <input type="checkbox" id="cff_guardianOn"> <span>Model is under 18 - add a parent/guardian signer</span>
+        </label>
+        <div id="cff_guardianFields" style="display:none; margin-top:8px;">
+          <label for="cff_guardianName">Parent/Guardian name</label>
+          <input type="text" id="cff_guardianName">
+          <label for="cff_guardianEmail" style="margin-top:6px; display:block;">Parent/Guardian email</label>
+          <input type="email" id="cff_guardianEmail">
+        </div>
+      </div>`);
+    const gOn = el('cff_guardianOn');
+    const gFields = el('cff_guardianFields');
+    if (gOn && gFields) gOn.addEventListener('change', () => { gFields.style.display = gOn.checked ? 'block' : 'none'; });
+  }
+
   panel.style.display = 'block';
   panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
@@ -2245,9 +2304,20 @@ function openContractFieldFillPanel(fields, templates, soloMsa, docusignMode) {
       const input = el(`cff_${f.token}`);
       if (input && input.value.trim()) fieldValues[f.token] = input.value.trim();
     });
+    let guardian = null;
+    const gOnEl = el('cff_guardianOn');
+    if (gOnEl && gOnEl.checked) {
+      const gName = (el('cff_guardianName').value || '').trim();
+      const gEmail = (el('cff_guardianEmail').value || '').trim();
+      if (!gName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gEmail)) {
+        alert('Enter the parent/guardian\'s name and a valid email, or untick "Model is under 18".');
+        return; // keep the panel open
+      }
+      guardian = { name: gName, email: gEmail };
+    }
     panel.style.display = 'none';
     cleanup();
-    await performDocusignSend(templates, soloMsa, fieldValues, docusignMode);
+    await performDocusignSend(templates, soloMsa, fieldValues, docusignMode, guardian);
   }
   function onClose() {
     panel.style.display = 'none';
@@ -2257,7 +2327,7 @@ function openContractFieldFillPanel(fields, templates, soloMsa, docusignMode) {
   closeBtn.addEventListener('click', onClose);
 }
 
-async function performDocusignSend(templates, soloMsa, fieldValues, docusignMode) {
+async function performDocusignSend(templates, soloMsa, fieldValues, docusignMode, guardian) {
   const { record, contactName } = currentContractContext;
   const recipientLabel = record ? (contactName || record.clientName) : ((sendContractRecipientName && sendContractRecipientName.value.trim()) || sendContractTo.value.trim());
   const labelList = templates.map(t => t.label).join(', ');
@@ -2304,6 +2374,7 @@ async function performDocusignSend(templates, soloMsa, fieldValues, docusignMode
           // Revital countersigns after the client, but only when every
           // selected document carries Revital signature anchors.
           countersign: templates.every(t => t.revitalAnchors),
+          ...(guardian ? { guardian } : {}),
           fieldValues,
           docusignMode: mode,
           recordId: record ? record.id : undefined,

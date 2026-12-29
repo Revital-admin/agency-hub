@@ -1387,6 +1387,91 @@ async function getDocusignAccessToken(env, mode) {
   return { accessToken: data.access_token, apiBase: `${account.base_uri}/restapi/v2.1` };
 }
 
+// Table-cell fields (Renewal / Early Termination) are filled by the sender and
+// locked; they need an explicit box size so the text wraps inside the cell.
+const LOCKED_FIELD_SIZES = {
+  RENEW_CHANGE: [170, 60],
+  RENEW_ORIGINAL: [170, 60],
+  RENEW_RENEWED: [170, 60],
+  RENEW_SERVICE: [170, 14],
+  RENEW_FEE_ORIG: [160, 14],
+  RENEW_FEE_NEW: [160, 14],
+  RENEW_TOTAL_ORIG: [160, 14],
+  RENEW_TOTAL_NEW: [160, 14],
+  ET_DELIV_1: [170, 14],
+  ET_STATUS_1: [170, 14],
+  ET_DELDATE_1: [170, 14],
+  ET_DELIV_2: [170, 14],
+  ET_STATUS_2: [170, 14],
+  ET_DELDATE_2: [170, 14],
+  ET_NOT_DELIV_1: [176, 14],
+  ET_REASON_1: [345, 14],
+  ET_NOT_DELIV_2: [176, 14],
+  ET_REASON_2: [345, 14],
+  ET_FEES_OWED: [140, 14],
+  ET_TERM_FEE: [140, 14],
+  ET_CREDITS: [140, 14],
+  ET_TOTAL_DUE: [140, 14]
+};
+
+// ── Signer-fillable fields baked into the contract PDFs ──
+// Every document in the library carries invisible anchors for the things a
+// signer has to fill in or tick (printed name, email, title, company,
+// free-text lines, table cells, checkboxes) so the whole contract can be
+// completed on the DocuSign signing page - no printing or PDF editing.
+// DocuSign places one tab at EVERY occurrence of an anchor string, and
+// anchorIgnoreIfNotPresent skips strings a document doesn't contain, so the
+// same short list is safely sent with every combined envelope.
+//   S_*  text the client types      R_*  text Revital types when countersigning
+//   C_BOX  a checkbox the client can tick
+// width/yOffset are in DocuSign's 72-dpi "pixels" (1 px = 1 pt on a Letter
+// page). yOffset lifts the box so it sits on the printed line.
+const STANDARD_SIGNER_TEXT = [
+  { t: "S_PRINTED_NAME", w: 170, y: -11, required: true },
+  { t: "S_TITLE", w: 170, y: -11 },
+  { t: "S_COMPANY", w: 170, y: -11 },
+  { t: "S_EMAIL", w: 170, y: -11 },
+  { t: "S_TAXID", w: 170, y: -11 },
+  { t: "S_LINE_S", w: 90, y: -11 },
+  { t: "S_LINE_M", w: 165, y: -11 },
+  { t: "S_LINE_L", w: 270, y: -11 },
+  { t: "S_LINE_XL", w: 440, y: -11 },
+  { t: "S_CELL_S", w: 60, y: 0 },
+  { t: "S_CELL_M", w: 110, y: 0 },
+  { t: "S_CELL_L", w: 160, y: 0 }
+];
+const STANDARD_REVITAL_TEXT = [
+  { t: "R_PRINTED_NAME", w: 170, y: -11, required: true },
+  { t: "R_TITLE", w: 170, y: -11 }
+];
+function signerTextTab(def) {
+  return {
+    anchorString: `[[${def.t}]]`,
+    anchorUnits: "pixels",
+    anchorXOffset: "0",
+    anchorYOffset: String(def.y),
+    anchorIgnoreIfNotPresent: "true",
+    width: String(def.w),
+    height: "14",
+    font: "Helvetica",
+    fontSize: "Size9",
+    required: def.required ? "true" : "false"
+  };
+}
+function standardSignerTextTabs() { return STANDARD_SIGNER_TEXT.map(signerTextTab); }
+function standardRevitalTextTabs() { return STANDARD_REVITAL_TEXT.map(signerTextTab); }
+function standardSignerCheckboxTabs() {
+  return [{
+    anchorString: "[[C_BOX]]",
+    anchorUnits: "pixels",
+    anchorXOffset: "0",
+    anchorYOffset: "0",
+    anchorIgnoreIfNotPresent: "true",
+    required: "false"
+  }];
+}
+
+
 async function handleDocusignSendEnvelope(request, env) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
@@ -1411,9 +1496,20 @@ async function handleDocusignSendEnvelope(request, env) {
     return jsonResponse({ error: `Server missing Docusign ${docusignMode}-mode secrets - set DOCUSIGN_INTEGRATION_KEY${suffix}, DOCUSIGN_USER_ID${suffix}, DOCUSIGN_ACCOUNT_ID${suffix}, and DOCUSIGN_PRIVATE_KEY${suffix}` }, 500);
   }
 
-  const { templateId, templateRoleName, signerName, signerEmail, emailSubject, documents, fieldValues, blankFields, blankCheckboxFields, recordId, clientName, countersign } = payload || {};
+  const { templateId, templateRoleName, signerName, signerEmail, emailSubject, documents, fieldValues, blankFields, blankCheckboxFields, recordId, clientName, countersign, guardian } = payload || {};
   if (!signerName || !signerEmail) {
     return jsonResponse({ error: "signerName and signerEmail are required" }, 400);
+  }
+  // Optional parent/guardian (Model & Property Release, model under 18):
+  // signs after the model and before Revital's countersign.
+  let guardianSigner = null;
+  if (guardian && typeof guardian === "object") {
+    const gName = typeof guardian.name === "string" ? guardian.name.trim().slice(0, 120) : "";
+    const gEmail = typeof guardian.email === "string" ? guardian.email.trim().slice(0, 200) : "";
+    if (!gName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gEmail)) {
+      return jsonResponse({ error: "A parent/guardian needs a name and a valid email" }, 400);
+    }
+    guardianSigner = { name: gName, email: gEmail };
   }
 
   // Optional per-contract data fields (Client Name, Effective Date, Project
@@ -1432,6 +1528,7 @@ async function handleDocusignSendEnvelope(request, env) {
     for (const [token, value] of Object.entries(fieldValues)) {
       if (typeof value !== "string" || !value.trim()) continue;
       if (!/^[A-Z0-9_]+$/.test(token)) continue;
+      const size = LOCKED_FIELD_SIZES[token];
       textTabs.push({
         anchorString: `[[${token}]]`,
         anchorUnits: "pixels",
@@ -1441,7 +1538,8 @@ async function handleDocusignSendEnvelope(request, env) {
         value: value.slice(0, 500),
         locked: "true",
         font: "Helvetica",
-        fontSize: "Size9"
+        fontSize: "Size9",
+        ...(size ? { width: String(size[0]), height: String(size[1]) } : {})
       });
     }
   }
@@ -1541,10 +1639,23 @@ async function handleDocusignSendEnvelope(request, env) {
           tabs: {
             signHereTabs: [{ anchorString: "[[SIG_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
             dateSignedTabs: [{ anchorString: "[[DATE_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }],
-            ...((textTabs.length || blankTextTabs.length) ? { textTabs: [...textTabs, ...blankTextTabs] } : {}),
-            ...(blankCheckboxTabs.length ? { checkboxTabs: blankCheckboxTabs } : {})
+            textTabs: [...textTabs, ...blankTextTabs, ...standardSignerTextTabs()],
+            checkboxTabs: [...blankCheckboxTabs, ...standardSignerCheckboxTabs()]
           }
-        }, ...(countersign === true ? [{
+        }, ...(guardianSigner ? [{
+          recipientId: "3",
+          routingOrder: "2",
+          name: guardianSigner.name,
+          email: guardianSigner.email,
+          tabs: {
+            textTabs: [{
+              anchorString: "[[G_RELATIONSHIP]]", anchorUnits: "pixels", anchorXOffset: "2", anchorYOffset: "-11",
+              anchorIgnoreIfNotPresent: "true", width: "170", height: "14", font: "Helvetica", fontSize: "Size9", required: "true"
+            }],
+            signHereTabs: [{ anchorString: "[[SIG_GUARDIAN]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
+            dateSignedTabs: [{ anchorString: "[[DATE_GUARDIAN]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }]
+          }
+        }] : []), ...(countersign === true ? [{
           // Revital countersigns AFTER the client (routingOrder 2). The
           // [[SIG_REVITAL]]/[[DATE_REVITAL]] anchors sit on the Revital
           // column of each document; the Tracker only sets countersign when
@@ -1553,10 +1664,11 @@ async function handleDocusignSendEnvelope(request, env) {
           // both have signed. Email defaults to admin@ and can be
           // overridden with the DOCUSIGN_COUNTERSIGNER_EMAIL variable.
           recipientId: "2",
-          routingOrder: "2",
+          routingOrder: guardianSigner ? "3" : "2",
           name: env.DOCUSIGN_COUNTERSIGNER_NAME || "Revital Productions",
           email: env.DOCUSIGN_COUNTERSIGNER_EMAIL || "admin@revitalproductions.com",
           tabs: {
+            textTabs: standardRevitalTextTabs(),
             signHereTabs: [{ anchorString: "[[SIG_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
             dateSignedTabs: [{ anchorString: "[[DATE_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }]
           }
