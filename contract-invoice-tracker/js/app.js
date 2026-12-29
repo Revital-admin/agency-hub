@@ -2249,6 +2249,36 @@ if (sendContractDocusignBtn) {
   });
 }
 
+// Header "Effective Date" / "Expiration Date" lines (top right of every page).
+// Each contract carries its own HDR_E_<code>/HDR_X_<code> anchors, filled from
+// that contract's own body dates so the header always matches the body.
+// Open-ended contracts print "Until terminated" as the expiration.
+function buildHeaderDateValues(templates, fieldValues) {
+  const out = {};
+  templates.forEach(t => {
+    const f = (t.filename || '').toLowerCase();
+    let code = null, eff = null, exp = null;
+    if (f.includes('social media growth') && f.includes('trial')) { code = 'TRIAL'; eff = 'EFFECTIVE_DATE'; exp = 'END_DATE'; }
+    else if (f.includes('social media growth')) { code = 'SMGA'; eff = 'EFFECTIVE_DATE'; exp = 'TERM_END_DATE'; }
+    else if (f.includes('statement of work') && f.includes('long')) { code = 'SOWL'; eff = 'SOW_DATE'; exp = 'END_DATE'; }
+    else if (f.includes('statement of work') && f.includes('short')) { code = 'SOWS'; eff = 'SOW_DATE'; }
+    else if (f.includes('contract renewal')) { code = 'RENEW'; eff = 'RENEWAL_START'; exp = 'RENEWAL_END'; }
+    else if (f.includes('early termination')) { code = 'ET'; eff = 'AGREEMENT_DATE'; exp = 'TERMINATION_DATE'; }
+    else if (f.includes('master service')) { code = 'MSA'; eff = 'EFFECTIVE_DATE'; }
+    else if (f.includes('creative services')) { code = 'CSA'; eff = 'EFFECTIVE_DATE'; }
+    else if (f.includes('tied to msa') || (f.includes('nda') && f.includes('msa'))) { code = 'NDAT'; eff = 'EFFECTIVE_DATE'; }
+    else if (f.includes('non-solicitation') || f.includes('non solicitation')) { code = 'NONSOL'; eff = 'EFFECTIVE_DATE'; }
+    else if (f.includes('white-label')) { code = 'WL'; eff = 'EFFECTIVE_DATE'; }
+    else if (f.includes('advertising account')) { code = 'ADS'; eff = 'EFFECTIVE_DATE'; }
+    if (!code) return;
+    const effVal = (fieldValues[eff] || '').trim();
+    if (!effVal) return;
+    out['HDR_E_' + code] = effVal;
+    out['HDR_X_' + code] = (exp && (fieldValues[exp] || '').trim()) || 'Until terminated';
+  });
+  return out;
+}
+
 function openContractFieldFillPanel(fields, templates, soloMsa, docusignMode) {
   const panel = el('contractFieldFillPanel');
   const container = el('contractFieldFillFields');
@@ -2315,6 +2345,7 @@ function openContractFieldFillPanel(fields, templates, soloMsa, docusignMode) {
       }
       guardian = { name: gName, email: gEmail };
     }
+    Object.assign(fieldValues, buildHeaderDateValues(templates, fieldValues));
     panel.style.display = 'none';
     cleanup();
     await performDocusignSend(templates, soloMsa, fieldValues, docusignMode, guardian);

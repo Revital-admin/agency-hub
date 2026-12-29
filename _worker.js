@@ -1528,7 +1528,7 @@ async function handleDocusignSendEnvelope(request, env) {
     for (const [token, value] of Object.entries(fieldValues)) {
       if (typeof value !== "string" || !value.trim()) continue;
       if (!/^[A-Z0-9_]+$/.test(token)) continue;
-      const size = LOCKED_FIELD_SIZES[token];
+      const size = LOCKED_FIELD_SIZES[token] || (token.startsWith("HDR_") ? [80, 14] : null);
       textTabs.push({
         anchorString: `[[${token}]]`,
         anchorUnits: "pixels",
