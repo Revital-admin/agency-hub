@@ -1539,8 +1539,8 @@ async function handleDocusignSendEnvelope(request, env) {
           name: signerName,
           email: signerEmail,
           tabs: {
-            signHereTabs: [{ anchorString: "[[SIG_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-6", anchorIgnoreIfNotPresent: "true" }],
-            dateSignedTabs: [{ anchorString: "[[DATE_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-6", anchorIgnoreIfNotPresent: "true" }],
+            signHereTabs: [{ anchorString: "[[SIG_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
+            dateSignedTabs: [{ anchorString: "[[DATE_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }],
             ...((textTabs.length || blankTextTabs.length) ? { textTabs: [...textTabs, ...blankTextTabs] } : {}),
             ...(blankCheckboxTabs.length ? { checkboxTabs: blankCheckboxTabs } : {})
           }

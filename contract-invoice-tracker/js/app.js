@@ -1561,6 +1561,92 @@ const CONTRACT_FIELD_SCHEMA = {
     { token: 'PARTY_B_ADDRESS', label: 'Other Party Address', default: () => '' },
     { token: 'JURISDICTION_COUNTY', label: 'Jurisdiction (Parish/County)', default: () => '' }
   ],
+  // Added Dec 2026: logo + fill-in markers baked into these library PDFs.
+  'Early Termination Agreement - Revital Productions.pdf': [
+    { token: 'AGREEMENT_DATE', label: 'Agreement Date', default: () => todayStr() },
+    { token: 'CLIENT_NAME', label: 'Client Company', default: () => (r) => r && r.clientName },
+    { token: 'ORIGINAL_SOW_DATE', label: 'Original SOW Date', default: () => '' },
+    { token: 'SOW_REFERENCE', label: 'SOW Reference #', default: () => '' },
+    { token: 'ORIGINAL_END_DATE', label: 'Original End Date', default: () => '' },
+    { token: 'TERMINATION_DATE', label: 'Early Termination Date', default: () => '' },
+    { token: 'MONTHS_EARLY', label: 'Months Before Original End Date', default: () => '' },
+    { token: 'PAYMENT_DAYS', label: 'Pay Total Within (days)', default: () => '' },
+    { token: 'HANDOFF_DATE', label: 'Platform Access Handoff Complete By', default: () => '' },
+    { token: 'ASSET_DELIVERY_DATE', label: 'Asset Delivery Complete By', default: () => '' }
+  ],
+  'White-Label & Agency Partner Agreement - Revital Productions.pdf': [
+    { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
+    { token: 'PARTNER_NAME', label: 'Partner Name', default: () => (r) => r && r.clientName },
+    { token: 'PARTNER_ADDRESS', label: 'Partner Address', default: () => '' },
+    { token: 'WHITE_LABEL_PERCENT', label: 'White-Label Rate (% below retail)', default: () => '' },
+    { token: 'REFERRAL_PERCENT', label: 'Referral Fee (%)', default: () => '' },
+    { token: 'REFERRAL_MONTHS', label: 'Referral Fee Applies To (first __ months)', default: () => '' },
+    { token: 'NET_DAYS', label: 'Payment Terms: Net (days)', default: () => '' },
+    { token: 'PAYOUT_DAYS', label: 'Referral Payout Within (days)', default: () => '' },
+    { token: 'TERM_MONTHS', label: 'Initial Term (months)', default: () => '' },
+    { token: 'NOTICE_DAYS', label: 'Termination Notice (days)', default: () => '' }
+  ],
+  'Advertising Account Authorization - Revital Productions.pdf': [
+    { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
+    { token: 'CLIENT_NAME', label: 'Client Name', default: () => (r) => r && r.clientName },
+    { token: 'CLIENT_ADDRESS', label: 'Client Address', default: () => '' },
+    { token: 'MONTHLY_AD_SPEND', label: 'Total Approved Monthly Ad Spend ($)', default: () => '' },
+    { token: 'SPEND_THRESHOLD', label: 'Spend Increase Threshold ($)', default: () => '' },
+    { token: 'CEASE_DAYS', label: 'Revocation: Cease Activity Within (days)', default: () => '' }
+  ],
+  'Contract Renewal Agreement - Revital Productions.pdf': [
+    { token: 'AGREEMENT_DATE', label: 'Agreement Date', default: () => todayStr() },
+    { token: 'CLIENT_NAME', label: 'Client Company', default: () => (r) => r && r.clientName },
+    { token: 'ORIGINAL_SOW_DATE', label: 'Original SOW Date', default: () => '' },
+    { token: 'SOW_REFERENCE', label: 'SOW Reference #', default: () => '' },
+    { token: 'RENEWAL_START', label: 'Renewal Start Date', default: () => '' },
+    { token: 'RENEWAL_END', label: 'Renewal End Date', default: () => '' },
+    { token: 'RENEWAL_TERM', label: 'Renewal Term', default: () => '' },
+    { token: 'MONTHLY_FEE', label: 'Monthly Fee Unchanged ($)', default: () => '' },
+    { token: 'NEW_PRICING_DATE', label: 'Effective Date of New Pricing', default: () => '' }
+  ],
+  'Statement of Work (Long Term) - Revital Productions.pdf': [
+    { token: 'SOW_DATE', label: 'SOW Date', default: () => todayStr() },
+    { token: 'SOW_REFERENCE', label: 'SOW Reference #', default: () => '' },
+    { token: 'PROPOSAL_REFERENCE', label: 'Proposal Reference', default: () => '' },
+    { token: 'PROPOSAL_DATE', label: 'Proposal Date', default: () => '' },
+    { token: 'START_DATE', label: 'Contract Start Date', default: () => '' },
+    { token: 'END_DATE', label: 'Contract End Date', default: () => '' },
+    { token: 'CLIENT_NAME', label: 'Client Name', default: () => (r) => r && r.clientName },
+    { token: 'MONTHLY_RETAINER', label: 'Monthly Retainer ($)', default: () => '' },
+    { token: 'SETUP_FEE', label: 'One-Time Setup Fee ($)', default: () => '' },
+    { token: 'PARISH', label: 'Governing Parish (Louisiana)', default: () => '' }
+  ],
+  'Statement of Work (Short Term) - Revital Productions.pdf': [
+    { token: 'SOW_DATE', label: 'SOW Date', default: () => todayStr() },
+    { token: 'SOW_REFERENCE', label: 'SOW #', default: () => '' },
+    { token: 'PROPOSAL_DATE', label: 'Proposal Date', default: () => '' },
+    { token: 'START_DATE', label: 'Start Date', default: () => '' },
+    { token: 'MONTHLY_RETAINER', label: 'Monthly Retainer ($)', default: () => '' },
+    { token: 'SETUP_FEE', label: 'One-Time Setup Fee ($)', default: () => '' },
+    { token: 'PARISH', label: 'Dispute Parish', default: () => '' }
+  ],
+  'Non-Solicitation Agreement - Revital Productions.pdf': [
+    { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
+    { token: 'INDIVIDUAL_NAME', label: 'Individual Name', default: () => (r) => r && r.clientName },
+    { token: 'INDIVIDUAL_ADDRESS', label: 'Individual Address', default: () => '' },
+    { token: 'NONSOLICIT_MONTHS', label: 'Non-Solicit Period After Termination (months)', default: () => '' }
+  ],
+  'Social Media Growth Agreement - Trial (1 Month) - Revital Productions.pdf': [
+    { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
+    { token: 'CLIENT_NAME', label: 'Client Name', default: (r) => r && r.clientName },
+    { token: 'CLIENT_ADDRESS', label: 'Client Address', default: () => '' },
+    { token: 'FIRST_PAYMENT_DATE', label: 'Payment Due Date', default: () => '' },
+    { token: 'LATE_FEE', label: 'Late Fee ($)', default: () => '' },
+    { token: 'START_DATE', label: 'Trial Start Date', default: () => todayStr() },
+    { token: 'END_DATE', label: 'Trial End Date', default: () => '' }
+  ],
+  // Header date fields at the top right of the Model & Property Release.
+  // Both are pre-filled (today / one year out) and editable in the panel.
+  'Model & Property Release - Revital Productions.pdf': [
+    { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
+    { token: 'EXPIRATION_DATE', label: 'Expiration Date', default: () => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return toDateOnly(d).toISOString().slice(0, 10); } }
+  ],
   // Note: this PDF's body text is flattened images (no real text layer),
   // unlike the other 5 - its anchors were positioned via OCR estimation
   // rather than exact text coordinates, so double-check placement with a
@@ -1583,6 +1669,15 @@ function getContractFieldTokensForFilename(filename) {
   // most-specific-first since "NDA - Tied To MSA" would otherwise also
   // match the plain NDA and Master Service checks below.
   const f = filename.toLowerCase();
+  if (f.includes('early termination')) return CONTRACT_FIELD_SCHEMA['Early Termination Agreement - Revital Productions.pdf'];
+  if (f.includes('white-label')) return CONTRACT_FIELD_SCHEMA['White-Label & Agency Partner Agreement - Revital Productions.pdf'];
+  if (f.includes('advertising account')) return CONTRACT_FIELD_SCHEMA['Advertising Account Authorization - Revital Productions.pdf'];
+  if (f.includes('contract renewal')) return CONTRACT_FIELD_SCHEMA['Contract Renewal Agreement - Revital Productions.pdf'];
+  if (f.includes('statement of work') && f.includes('long')) return CONTRACT_FIELD_SCHEMA['Statement of Work (Long Term) - Revital Productions.pdf'];
+  if (f.includes('statement of work') && f.includes('short')) return CONTRACT_FIELD_SCHEMA['Statement of Work (Short Term) - Revital Productions.pdf'];
+  if (f.includes('non-solicitation') || f.includes('non solicitation')) return CONTRACT_FIELD_SCHEMA['Non-Solicitation Agreement - Revital Productions.pdf'];
+  if (f.includes('model') && f.includes('property release')) return CONTRACT_FIELD_SCHEMA['Model & Property Release - Revital Productions.pdf'];
+  if (f.includes('social media growth') && f.includes('trial')) return CONTRACT_FIELD_SCHEMA['Social Media Growth Agreement - Trial (1 Month) - Revital Productions.pdf'];
   if (f.includes('social media growth')) return CONTRACT_FIELD_SCHEMA['Social Media Growth Agreement - Revital Productions.pdf'];
   if (f.includes('tied to msa') || (f.includes('nda') && f.includes('msa'))) return CONTRACT_FIELD_SCHEMA['NDA - Tied To MSA - Revital Productions.pdf'];
   if (f.includes('nda') || f.includes('non-disclosure') || f.includes('non disclosure')) return CONTRACT_FIELD_SCHEMA['NDA - Independent Contract - Revital Productions.pdf'];
