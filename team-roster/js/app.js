@@ -1698,6 +1698,17 @@ async function performSendAgreement() {
       if (input && input.value.trim()) fieldValues[token] = input.value.trim();
     });
 
+    // Header "Effective Date" / "Expiration Date" (top right of every page)
+    // of the two contractor contracts: copied from the body Effective Date;
+    // both are open-ended, so the expiration reads "Until terminated".
+    const hdrEff = fieldValues.EFFECTIVE_DATE;
+    if (hdrEff) {
+      sendAgreementSelectedDefs.forEach(def => {
+        const code = def.key === 'ic-agreement' ? 'ICA' : def.key === 'ic-nda' ? 'NDAI' : null;
+        if (code) { fieldValues['HDR_E_' + code] = hdrEff; fieldValues['HDR_X_' + code] = 'Until terminated'; }
+      });
+    }
+
     // Signer-fillable fields (e.g. the Vendor Information Sheet's contact
     // details) - see CONTRACTOR_BLANK_FIELD_DEFS above. Purely a function
     // of which docs are selected, no admin input involved.
