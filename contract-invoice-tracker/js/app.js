@@ -1248,14 +1248,24 @@ document.addEventListener('change', async (e) => {
       uploadBytes = origBytes;
     }
 
+    // A PDF with hand-baked anchors that auto-detection can't read (image-only
+    // text, e.g. the Social Media Growth Agreement) is trusted as-is.
+    let preAnchored = null;
+    if (!detection) {
+      try {
+        const found = await scanExistingAnchors(origBytes);
+        if (found.client) preAnchored = found;
+      } catch (scanErr) { console.warn('Existing-anchor scan failed (non-fatal):', scanErr); }
+    }
+
     const key = await uploadBytesToR2(uploadBytes, file.name);
     entry.r2Key = key;
     entry.filename = file.name;
     entry.uploadedAt = todayStr();
     // The old file's DocuSign approval doesn't carry over to a
     // different file - re-detect and require review again.
-    entry.docusignAnchorTags = false;
-    entry.revitalAnchors = false;
+    entry.docusignAnchorTags = !!preAnchored;
+    entry.revitalAnchors = !!(preAnchored && preAnchored.revital);
     entry.needsAnchorReview = !!detection;
     entry.anchorDetection = detection || null;
     const ok = await persistContractLibrary();
@@ -1266,6 +1276,8 @@ document.addEventListener('change', async (e) => {
     setContractLibraryStatus(
       detection
         ? `Replaced "${entry.label}" — DocuSign signature/date lines auto-detected. Click Review to confirm placement before it's sendable via DocuSign.`
+        : preAnchored
+        ? `Replaced "${entry.label}" — its DocuSign signature anchors were already in the file, so it's enabled for DocuSign${preAnchored.revital ? ' with Revital countersigning' : ''}.`
         : `Replaced "${entry.label}". Couldn't auto-detect signature lines for DocuSign this time — it's a flat PDF only for now.`,
       false
     );

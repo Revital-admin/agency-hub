@@ -183,6 +183,27 @@ async function detectClientAnchors(bytes) {
   return detections.length ? detections : null;
 }
 
+
+// For documents whose text can't be read by detectClientAnchors (e.g. the
+// Social Media Growth Agreement, whose body is flattened images) but that
+// already have the invisible anchors baked in by hand. Returns which
+// anchor sets exist anywhere in the PDF.
+async function scanExistingAnchors(bytes) {
+  ensurePdfjsWorker();
+  const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+  if (!lib) return { client: false, revital: false };
+  const doc = await lib.getDocument({ data: bytes.slice() }).promise;
+  let client = false, revital = false;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const text = content.items.map(it => it.str || '').join(' ');
+    if (text.includes('[[SIG_CLIENT]]')) client = true;
+    if (text.includes('[[SIG_REVITAL]]')) revital = true;
+  }
+  return { client, revital };
+}
+
 // Older saved entries stored a single {page,sigX,...} object rather than
 // an array (from before a document could have multiple Client signature
 // locations) - normalize both shapes to an array so every caller only
