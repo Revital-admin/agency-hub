@@ -140,12 +140,44 @@ async function detectClientAnchors(bytes) {
     leftDates.sort((a, b) => a.y - b.y);
     const clientDate = leftDates[0];
 
+    // Revital's side (the RIGHT column): its Signature is the topmost
+    // right-column "Signature" label, its Date the lowest right-column
+    // Date below it - the mirror of the client logic above. Optional: a
+    // document without a clear right-hand block just gets no Revital
+    // anchors and keeps behaving as a client-only send.
+    const rightSigs = sigItems.filter(it => it.x >= midX);
+    let revSig = null, revDate = null;
+    if (rightSigs.length) {
+      rightSigs.sort((a, b) => b.y - a.y);
+      revSig = rightSigs[0];
+      // Only treat the right column as Revital's when the block says so
+      // (its header or the label itself) - e.g. a Model Release's right
+      // column is a Parent/Guardian, who must NOT be routed to Revital.
+      const revitalRe = /revital|service provider|social media manager|\bsmm\b/i;
+      const labelsRevital = items.some(it => it.y >= revSig.y - 1 && it.y <= revSig.y + 110 && Math.abs(it.x - revSig.x) <= 150 && revitalRe.test(it.str));
+      if (!labelsRevital) revSig = null;
+    }
+    if (revSig) {
+      const rightDates = dateItems.filter(d => d.x >= midX && d.y < revSig.y);
+      if (rightDates.length) {
+        rightDates.sort((a, b) => a.y - b.y);
+        revDate = rightDates[0];
+      }
+    }
+
+    // Anchors already baked into this page (e.g. the 6 built-in
+    // contracts), so re-uploading one doesn't stack duplicate tabs.
+    const has = (tok) => items.some(it => it.str.includes(tok));
+
     detections.push({
       page: p - 1, // 0-indexed, matches pdf-lib's getPages()
       sigX: clientSig.x,
       sigY: clientSig.y,
       dateX: clientDate.x,
-      dateY: clientDate.y
+      dateY: clientDate.y,
+      ...(revSig && revDate ? { revSigX: revSig.x, revSigY: revSig.y, revDateX: revDate.x, revDateY: revDate.y } : {}),
+      hasClientAnchors: has('[[SIG_CLIENT]]'),
+      hasRevitalAnchors: has('[[SIG_REVITAL]]')
     });
   }
   return detections.length ? detections : null;
@@ -170,8 +202,14 @@ async function bakeAnchorsAtDetection(bytes, detections) {
   };
   for (const detection of normalizeAnchorDetections(detections)) {
     const page = pages[detection.page];
-    place(page, '[[SIG_CLIENT]]', detection.sigX, detection.sigY);
-    place(page, '[[DATE_CLIENT]]', detection.dateX, detection.dateY);
+    if (!detection.hasClientAnchors) {
+      place(page, '[[SIG_CLIENT]]', detection.sigX, detection.sigY);
+      place(page, '[[DATE_CLIENT]]', detection.dateX, detection.dateY);
+    }
+    if (detection.revSigX != null && !detection.hasRevitalAnchors) {
+      place(page, '[[SIG_REVITAL]]', detection.revSigX, detection.revSigY);
+      place(page, '[[DATE_REVITAL]]', detection.revDateX, detection.revDateY);
+    }
   }
   return await pdfDoc.save();
 }

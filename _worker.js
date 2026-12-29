@@ -1411,7 +1411,7 @@ async function handleDocusignSendEnvelope(request, env) {
     return jsonResponse({ error: `Server missing Docusign ${docusignMode}-mode secrets - set DOCUSIGN_INTEGRATION_KEY${suffix}, DOCUSIGN_USER_ID${suffix}, DOCUSIGN_ACCOUNT_ID${suffix}, and DOCUSIGN_PRIVATE_KEY${suffix}` }, 500);
   }
 
-  const { templateId, templateRoleName, signerName, signerEmail, emailSubject, documents, fieldValues, blankFields, blankCheckboxFields, recordId, clientName } = payload || {};
+  const { templateId, templateRoleName, signerName, signerEmail, emailSubject, documents, fieldValues, blankFields, blankCheckboxFields, recordId, clientName, countersign } = payload || {};
   if (!signerName || !signerEmail) {
     return jsonResponse({ error: "signerName and signerEmail are required" }, 400);
   }
@@ -1544,7 +1544,23 @@ async function handleDocusignSendEnvelope(request, env) {
             ...((textTabs.length || blankTextTabs.length) ? { textTabs: [...textTabs, ...blankTextTabs] } : {}),
             ...(blankCheckboxTabs.length ? { checkboxTabs: blankCheckboxTabs } : {})
           }
-        }]
+        }, ...(countersign === true ? [{
+          // Revital countersigns AFTER the client (routingOrder 2). The
+          // [[SIG_REVITAL]]/[[DATE_REVITAL]] anchors sit on the Revital
+          // column of each document; the Tracker only sets countersign when
+          // every selected document carries them. The envelope (and the
+          // Tracker's "Signed" status via the webhook) completes only once
+          // both have signed. Email defaults to admin@ and can be
+          // overridden with the DOCUSIGN_COUNTERSIGNER_EMAIL variable.
+          recipientId: "2",
+          routingOrder: "2",
+          name: env.DOCUSIGN_COUNTERSIGNER_NAME || "Revital Productions",
+          email: env.DOCUSIGN_COUNTERSIGNER_EMAIL || "admin@revitalproductions.com",
+          tabs: {
+            signHereTabs: [{ anchorString: "[[SIG_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
+            dateSignedTabs: [{ anchorString: "[[DATE_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }]
+          }
+        }] : [])]
       },
       status: "sent"
     };

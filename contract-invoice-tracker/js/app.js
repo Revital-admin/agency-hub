@@ -1255,6 +1255,7 @@ document.addEventListener('change', async (e) => {
     // The old file's DocuSign approval doesn't carry over to a
     // different file - re-detect and require review again.
     entry.docusignAnchorTags = false;
+    entry.revitalAnchors = false;
     entry.needsAnchorReview = !!detection;
     entry.anchorDetection = detection || null;
     const ok = await persistContractLibrary();
@@ -1383,6 +1384,11 @@ async function openAnchorReview(entry) {
       };
       drawMarker(sigPt, '#f68d5f');
       drawMarker(datePt, '#6366f1');
+      // Green = Revital's countersign signature/date (when detected).
+      if (detection.revSigX != null) {
+        drawMarker(toCanvas(detection.revSigX, detection.revSigY), '#22c55e');
+        drawMarker(toCanvas(detection.revDateX, detection.revDateY), '#22c55e');
+      }
     }
 
     if (anchorReviewApproveBtn) { anchorReviewApproveBtn.disabled = false; anchorReviewApproveBtn.textContent = 'Looks correct — enable for DocuSign'; }
@@ -1416,6 +1422,7 @@ if (anchorReviewApproveBtn) {
     try {
       entry.docusignAnchorTags = true;
       entry.needsAnchorReview = false;
+      entry.revitalAnchors = normalizeAnchorDetections(entry.anchorDetection).some(d => d && d.revSigX != null);
       const ok = await persistContractLibrary();
       if (!ok) throw new Error('Could not save — try again');
       renderContractLibrary();
@@ -1451,6 +1458,7 @@ if (anchorReviewRejectBtn) {
       // attachment going forward - the Review button won't show again.
       entry.needsAnchorReview = false;
       entry.docusignAnchorTags = false;
+      entry.revitalAnchors = false;
       const ok = await persistContractLibrary();
       if (!ok) throw new Error('Could not save — try again');
       renderContractLibrary();
@@ -1482,7 +1490,8 @@ function resolveSelectedContractTemplate(value) {
       fetchUrl: '../contracts/' + encodeURIComponent(t.file),
       docusignTemplateId: t.docusignTemplateId || null,
       docusignRoleName: t.docusignRoleName || null,
-      docusignAnchorTags: !!t.docusignAnchorTags
+      docusignAnchorTags: !!t.docusignAnchorTags,
+      revitalAnchors: false
     };
   }
   if (value.startsWith('uploaded:')) {
@@ -1499,6 +1508,7 @@ function resolveSelectedContractTemplate(value) {
       // from when they were uploaded, preserving both the Docusign
       // combined-envelope eligibility and MSA's solo Template send.
       docusignAnchorTags: !!t.docusignAnchorTags,
+      revitalAnchors: !!t.revitalAnchors,
       docusignTemplateId: t.docusignTemplateId || null,
       docusignRoleName: t.docusignRoleName || null
     };
@@ -2279,6 +2289,9 @@ async function performDocusignSend(templates, soloMsa, fieldValues, docusignMode
           signerName: recipientLabel,
           signerEmail: sendContractTo.value,
           emailSubject: sendContractSubject.value,
+          // Revital countersigns after the client, but only when every
+          // selected document carries Revital signature anchors.
+          countersign: templates.every(t => t.revitalAnchors),
           fieldValues,
           docusignMode: mode,
           recordId: record ? record.id : undefined,
