@@ -980,6 +980,7 @@ function renderContractLibrary() {
       </div>
       ${isRestrictedUser ? '' : `
       ${t.needsAnchorReview ? `<button type="button" class="review-anchor-btn btn btn-secondary" data-id="${t.id}" style="padding:6px 12px; font-size:0.8rem;">Review</button>` : ''}
+      ${wordingTemplateKeyForEntry(t) ? `<button type="button" class="edit-wording-btn btn btn-secondary" data-id="${t.id}" style="padding:6px 12px; font-size:0.8rem;">Edit wording</button>` : ''}
       <label class="btn btn-secondary" style="cursor:pointer; padding:6px 12px; font-size:0.8rem;">
         Replace File
         <input type="file" accept="application/pdf" data-id="${t.id}" class="replace-contract-input" style="display:none;">
@@ -1220,6 +1221,210 @@ if (uploadContractBtn) {
     }
   });
 }
+
+
+/* ── Edit wording (in-Hub contract text editor) ───────────────────────────
+   A library contract that has an editable text version (see
+   shared-contract-renderer.js) gets an "Edit wording" button. Saving redraws
+   the whole PDF with every DocuSign marker built in, uploads it, and swaps it
+   in for the library file - no re-adding fields by hand. */
+function wordingTemplateKeyForEntry(entry) {
+  if (!entry || !window.ContractRenderer) return null;
+  const hay = ((entry.label || '') + ' ' + (entry.filename || '')).toLowerCase();
+  let best = null, bestN = 0;
+  (window.ContractRenderer.TEMPLATE_MATCHERS || []).forEach(m => {
+    const terms = m.all || [];
+    if (terms.length && terms.every(x => hay.includes(x)) && terms.length > bestN) { best = m.key; bestN = terms.length; }
+  });
+  return best;
+}
+
+let wordingEditorEntryId = null;
+let wordingEditorDraft = null;
+
+function setWordingStatus(msg, isError) {
+  const x = el('wordingEditorStatus');
+  if (!x) return;
+  x.textContent = msg || '';
+  x.style.color = isError ? 'var(--color-error, #f68d5f)' : 'var(--color-success, #10b981)';
+}
+
+function wordingDraftFor(entry) {
+  const key = wordingTemplateKeyForEntry(entry);
+  const src = entry.textTemplate || window.ContractRenderer.DEFAULT_TEMPLATES[key];
+  return JSON.parse(JSON.stringify(src));
+}
+
+function renderWordingEditorForm() {
+  const body = el('wordingEditorBody');
+  if (!body || !wordingEditorDraft) return;
+  const d = wordingEditorDraft;
+  const inp = 'width:100%; padding:8px; font-size:0.85rem; border:1px solid var(--border-color); border-radius:6px; background: var(--bg-input, transparent); color: inherit;';
+  let html = `<div class="form-group"><label>Contract title (header)</label><input type="text" id="wed_title" value="${escapeHtmlLocal(d.title)}" style="${inp}"></div>`;
+  html += `<p style="font-size:0.76rem; color:var(--text-muted); margin:6px 0;">Tip: keep <b>{Field Name}</b> pieces exactly as they are (they become the boxes you fill in under "Fill Contract Details"). A run of underscores (______) becomes a blank the signer types into. **text** makes bold.</p>`;
+  d.pages.forEach((pg, pi) => {
+    html += `<div style="margin-top:14px; padding-top:10px; border-top:1px solid var(--border-color);"><div style="font-size:0.75rem; font-weight:700; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:6px;">PAGE ${pi + 1}</div>`;
+    pg.blocks.forEach((b, bi) => {
+      const id = `${pi}_${bi}`;
+      const ctl = (b.t === 'para' || b.t === 'heading')
+        ? `<span style="float:right; font-size:0.75rem;"><a href="#" class="wed-add" data-p="${pi}" data-b="${bi}">+ paragraph below</a> &nbsp; <a href="#" class="wed-del" data-p="${pi}" data-b="${bi}">remove</a></span>` : '';
+      if (b.t === 'heading') {
+        html += `<div class="form-group">${ctl}<label>Section heading</label><input type="text" data-wed="${id}" data-f="text" value="${escapeHtmlLocal(b.text)}" style="${inp}"></div>`;
+      } else if (b.t === 'para') {
+        const rows = Math.max(2, Math.ceil((b.text || '').length / 95));
+        html += `<div class="form-group">${ctl}<label>Paragraph</label><textarea data-wed="${id}" data-f="text" rows="${rows}" style="${inp}">${escapeHtmlLocal(b.text)}</textarea></div>`;
+      } else if (b.t === 'checks') {
+        html += `<div class="form-group"><label>Checkbox choices (one per line)</label><textarea data-wed="${id}" data-f="items" rows="${Math.max(3, b.items.length)}" style="${inp}">${escapeHtmlLocal(b.items.join('\n'))}</textarea></div>`;
+      } else if (b.t === 'list') {
+        const txt = b.items.map(it => '    '.repeat(0) + '  '.repeat(it.lvl || 0) + (it.m ? it.m + ' ' : '') + it.text).join('\n');
+        html += `<div class="form-group"><label>Numbered / bulleted list (one item per line; start a line with 2 spaces to indent it)</label><textarea data-wed="${id}" data-f="list" rows="${Math.min(18, Math.max(3, b.items.length + 1))}" style="${inp}">${escapeHtmlLocal(txt)}</textarea></div>`;
+      } else if (b.t === 'table') {
+        let g = `<div class="form-group"><label>Table text (the empty boxes stay fill-in boxes for the signer)</label><div style="overflow-x:auto;"><table style="border-collapse:collapse; width:100%;">`;
+        b.rows.forEach((r, ri) => {
+          g += '<tr>';
+          r.cells.forEach((c, ci) => {
+            const cell = typeof c === 'string' ? { text: c } : (c || {});
+            const editable = !(cell.signer || cell.field);
+            g += `<td style="padding:2px;">${editable ? `<input type="text" data-wed="${id}" data-f="cell" data-r="${ri}" data-c="${ci}" value="${escapeHtmlLocal(cell.text || '')}" style="${inp}">` : `<span style="font-size:0.72rem; color:var(--text-muted);">${cell.field ? escapeHtmlLocal(cell.field) : '(signer fills in)'}</span>`}</td>`;
+          });
+          g += '</tr>';
+        });
+        html += g + '</table></div></div>';
+      } else if (b.t === 'signatures') {
+        html += `<div class="form-group"><label>Signature block titles</label><div style="display:flex; gap:8px;"><input type="text" data-wed="${id}" data-f="left" value="${escapeHtmlLocal(b.left.title)}" style="${inp}"><input type="text" data-wed="${id}" data-f="right" value="${escapeHtmlLocal(b.right.title)}" style="${inp}"></div></div>`;
+      } else if (b.t === 'fields') {
+        html += `<p style="font-size:0.78rem; color:var(--text-muted); margin:4px 0;">Fixed lines: ${b.rows.map(r => escapeHtmlLocal(r.label)).join(' · ')} (filled in from "Fill Contract Details")</p>`;
+      }
+    });
+    html += `</div>`;
+  });
+  body.innerHTML = html;
+}
+
+function collectWordingDraft() {
+  const d = wordingEditorDraft;
+  const t = el('wed_title');
+  if (t) d.title = t.value.trim() || d.title;
+  document.querySelectorAll('#wordingEditorBody [data-wed]').forEach(node => {
+    const [pi, bi] = node.getAttribute('data-wed').split('_').map(Number);
+    const b = d.pages[pi].blocks[bi];
+    const f = node.getAttribute('data-f');
+    if (f === 'text') b.text = node.value;
+    else if (f === 'items') b.items = node.value.split('\n').map(x => x.trim()).filter(Boolean);
+    else if (f === 'list') {
+      b.items = node.value.split('\n').filter(l => l.trim()).map(l => {
+        const lead = (l.match(/^ */) || [''])[0].length;
+        const t = l.trim();
+        const m = /^(\d+\.|[a-zA-Z]\.|[ivxIVX]+\.|\([a-zA-Z0-9]+\)|[a-zA-Z]\)|•)\s+(.*)$/.exec(t);
+        return { m: m ? m[1] : '', text: m ? m[2] : t, lvl: Math.min(2, Math.floor(lead / 2)) };
+      });
+    } else if (f === 'cell') {
+      const r = Number(node.getAttribute('data-r')), c = Number(node.getAttribute('data-c'));
+      const old = b.rows[r].cells[c];
+      b.rows[r].cells[c] = (old && typeof old === 'object') ? Object.assign({}, old, { text: node.value }) : node.value;
+    }
+    else if (f === 'left') b.left.title = node.value;
+    else if (f === 'right') b.right.title = node.value;
+  });
+  return d;
+}
+
+async function renderWordingPdf() {
+  collectWordingDraft();
+  const logoRes = await fetch('../contracts/revital-logo.png');
+  const logoBytes = logoRes.ok ? new Uint8Array(await logoRes.arrayBuffer()) : null;
+  return window.ContractRenderer.renderContractPdf(wordingEditorDraft, logoBytes);
+}
+
+function openWordingEditor(entry) {
+  const panel = el('wordingEditorPanel');
+  if (!panel) return;
+  wordingEditorEntryId = entry.id;
+  wordingEditorDraft = wordingDraftFor(entry);
+  const lbl = el('wordingEditorLabel'); if (lbl) lbl.textContent = entry.label;
+  setWordingStatus('', false);
+  renderWordingEditorForm();
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  if (t.matches && t.matches('.edit-wording-btn')) {
+    if (isRestrictedUser) return;
+    const entry = contractLibrary.find(x => x.id === t.getAttribute('data-id'));
+    if (entry) openWordingEditor(entry);
+    return;
+  }
+  if (!wordingEditorDraft) return;
+  if (t.matches && t.matches('.wed-add, .wed-del')) {
+    e.preventDefault();
+    collectWordingDraft();
+    const pi = Number(t.getAttribute('data-p')), bi = Number(t.getAttribute('data-b'));
+    const blocks = wordingEditorDraft.pages[pi].blocks;
+    if (t.classList.contains('wed-add')) blocks.splice(bi + 1, 0, { t: 'para', text: '' });
+    else blocks.splice(bi, 1);
+    renderWordingEditorForm();
+  }
+});
+
+if (el('wordingEditorCloseBtn')) el('wordingEditorCloseBtn').addEventListener('click', () => {
+  el('wordingEditorPanel').style.display = 'none'; wordingEditorEntryId = null; wordingEditorDraft = null;
+});
+
+if (el('wordingEditorPreviewBtn')) el('wordingEditorPreviewBtn').addEventListener('click', async () => {
+  try {
+    setWordingStatus('Drawing preview...', false);
+    const out = await renderWordingPdf();
+    const url = URL.createObjectURL(new Blob([out.bytes], { type: 'application/pdf' }));
+    window.open(url, '_blank');
+    setWordingStatus(out.warnings.length ? out.warnings.join(' ') : 'Preview opened in a new tab.', !!out.warnings.length);
+  } catch (err) { console.error(err); setWordingStatus("Couldn't draw the preview: " + err.message, true); }
+});
+
+if (el('wordingEditorResetBtn')) el('wordingEditorResetBtn').addEventListener('click', () => {
+  const entry = contractLibrary.find(x => x.id === wordingEditorEntryId);
+  if (!entry) return;
+  if (!confirm('Put the original wording back into the editor? (Nothing is saved until you click Save.)')) return;
+  const key = wordingTemplateKeyForEntry(entry);
+  wordingEditorDraft = JSON.parse(JSON.stringify(window.ContractRenderer.DEFAULT_TEMPLATES[key]));
+  renderWordingEditorForm();
+});
+
+if (el('wordingEditorSaveBtn')) el('wordingEditorSaveBtn').addEventListener('click', async () => {
+  if (isRestrictedUser) return;
+  const entry = contractLibrary.find(x => x.id === wordingEditorEntryId);
+  if (!entry) return;
+  const btn = el('wordingEditorSaveBtn');
+  btn.disabled = true;
+  try {
+    setWordingStatus('Drawing the contract...', false);
+    const out = await renderWordingPdf();
+    if (out.warnings.length) throw new Error(out.warnings.join(' ') + ' Shorten the wording and try again.');
+    setWordingStatus('Saving...', false);
+    const oldKey = entry.r2Key;
+    const key = await uploadBytesToR2(out.bytes, entry.filename || (entry.label + '.pdf'));
+    entry.r2Key = key;
+    entry.uploadedAt = todayStr();
+    entry.textTemplate = JSON.parse(JSON.stringify(wordingEditorDraft));
+    // The renderer places every marker itself, so no detection/review step.
+    entry.docusignAnchorTags = true;
+    entry.revitalAnchors = true;
+    entry.needsAnchorReview = false;
+    entry.anchorDetection = null;
+    const ok = await persistContractLibrary();
+    if (!ok) throw new Error('Could not save — try again');
+    deleteR2Object(oldKey, entry.label);
+    renderContractLibrary();
+    populateContractTemplateSelect();
+    setWordingStatus(`Saved. "${entry.label}" now uses the new wording, with all DocuSign fields in place.`, false);
+  } catch (err) {
+    console.error('Wording save failed:', err);
+    setWordingStatus("Couldn't save: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // Delegated listeners (not re-bound per render) for the Replace/Delete
 // controls, since renderContractLibrary() replaces the whole list's

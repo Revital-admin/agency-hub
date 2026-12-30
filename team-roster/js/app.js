@@ -1341,6 +1341,7 @@ function contractorDocRowHtml(label, entry, fileInputAttr, includeDelete, delete
         <div style="font-size:0.85rem; font-weight:600;">${escapeHtml(label)}</div>
         <div style="font-size:0.75rem; color:${status.color};">${status.text}</div>
       </div>
+      ${entry && rosterWordingKey(entry) ? `<button type="button" class="btn btn-secondary roster-edit-wording-btn" data-id="${entry.id}" style="padding:6px 12px; font-size:0.8rem;">Edit wording</button>` : ''}
       ${entry && entry.needsAnchorReview ? `<button type="button" class="btn btn-secondary contractor-doc-review-btn" data-id="${entry.id}" style="padding:6px 12px; font-size:0.8rem;">Review</button>` : ''}
       ${showMarkReady ? `<button type="button" class="btn btn-secondary contractor-doc-mark-ready-btn" data-id="${entry.id}" title="For single-signer documents (like a form only the contractor fills in) that will never auto-detect a Revital signature line." style="padding:6px 12px; font-size:0.8rem;">Include As-Is</button>` : ''}
       <label class="btn btn-secondary" style="cursor:pointer; padding:6px 12px; font-size:0.8rem;">
@@ -1350,6 +1351,118 @@ function contractorDocRowHtml(label, entry, fileInputAttr, includeDelete, delete
       ${includeDelete ? `<button type="button" class="btn btn-secondary contractor-doc-delete-btn" data-id="${deleteId}" style="padding:6px 12px; font-size:0.8rem;">Delete</button>` : ''}
     </div>`;
 }
+
+
+/* ── Edit wording (contractor documents) ─────────────────────────────────
+   Same editable-text templates the Contract & Invoice Tracker uses
+   (shared-contract-templates.js). Saving redraws the PDF with every DocuSign
+   field built in and swaps it into the shared library. */
+function rosterWordingKey(entry) {
+  if (!window.ContractRenderer || !entry) return null;
+  const hay = ((entry.label || '') + ' ' + (entry.filename || '')).toLowerCase();
+  let best = null, n = 0;
+  (window.ContractRenderer.TEMPLATE_MATCHERS || []).forEach(m => {
+    const t = m.all || [];
+    if (t.length && t.every(x => hay.includes(x)) && t.length > n) { best = m.key; n = t.length; }
+  });
+  return best;
+}
+let rosterWordEntry = null, rosterWordDraft = null;
+function rosterWordHtml() {
+  const d = rosterWordDraft;
+  const inp = 'width:100%; padding:8px; font-size:0.85rem; border:1px solid var(--border-color); border-radius:6px; background:transparent; color:inherit;';
+  const esc = (v) => escapeHtml(String(v == null ? '' : v));
+  let h = `<div style="margin-top:12px; padding:14px; border:1px solid var(--border-color); border-radius:8px;">
+    <div style="font-weight:600; margin-bottom:6px;">Edit wording: ${esc(rosterWordEntry.label)}</div>
+    <p style="font-size:0.76rem; color:var(--text-muted); margin:4px 0 10px;">Keep <b>{Field Name}</b> pieces as they are (they are filled in when you send). A run of underscores becomes a blank the signer types into. **text** makes bold.</p>
+    <div class="form-group"><label>Contract title (header)</label><input type="text" id="rw_title" value="${esc(d.title)}" style="${inp}"></div>`;
+  d.pages.forEach((pg, pi) => pg.blocks.forEach((b, bi) => {
+    const id = `${pi}_${bi}`;
+    if (b.t === 'heading') h += `<div class="form-group"><label>Section heading</label><input type="text" data-rw="${id}" data-f="text" value="${esc(b.text)}" style="${inp}"></div>`;
+    else if (b.t === 'para') h += `<div class="form-group"><label>Paragraph</label><textarea data-rw="${id}" data-f="text" rows="${Math.max(2, Math.ceil((b.text || '').length / 95))}" style="${inp}">${esc(b.text)}</textarea></div>`;
+    else if (b.t === 'checks') h += `<div class="form-group"><label>Checkbox choices (one per line)</label><textarea data-rw="${id}" data-f="items" rows="${Math.max(3, b.items.length)}" style="${inp}">${esc(b.items.join('\n'))}</textarea></div>`;
+    else if (b.t === 'list') h += `<div class="form-group"><label>List (one item per line)</label><textarea data-rw="${id}" data-f="list" rows="${Math.min(18, b.items.length + 1)}" style="${inp}">${esc(b.items.map(it => '  '.repeat(it.lvl || 0) + (it.m ? it.m + ' ' : '') + it.text).join('\n'))}</textarea></div>`;
+    else if (b.t === 'signatures') h += `<div class="form-group"><label>Signature block titles</label><div style="display:flex; gap:8px;"><input type="text" data-rw="${id}" data-f="left" value="${esc(b.left.title)}" style="${inp}"><input type="text" data-rw="${id}" data-f="right" value="${esc(b.right.title)}" style="${inp}"></div></div>`;
+  }));
+  h += `<div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
+    <button type="button" class="btn btn-secondary" id="rwPreview">Preview</button>
+    <button type="button" class="btn-primary" id="rwSave">Save</button>
+    <button type="button" class="btn btn-secondary" id="rwClose">Close</button>
+    <span id="rwStatus" style="font-size:0.78rem;"></span></div></div>`;
+  return h;
+}
+function rosterWordCollect() {
+  const d = rosterWordDraft;
+  const t = el('rw_title'); if (t && t.value.trim()) d.title = t.value.trim();
+  document.querySelectorAll('#rosterWordPanel [data-rw]').forEach(n => {
+    const [pi, bi] = n.getAttribute('data-rw').split('_').map(Number);
+    const b = d.pages[pi].blocks[bi], f = n.getAttribute('data-f');
+    if (f === 'text') b.text = n.value;
+    else if (f === 'items') b.items = n.value.split('\n').map(x => x.trim()).filter(Boolean);
+    else if (f === 'left') b.left.title = n.value;
+    else if (f === 'right') b.right.title = n.value;
+    else if (f === 'list') b.items = n.value.split('\n').filter(l => l.trim()).map(l => {
+      const lead = (l.match(/^ */) || [''])[0].length, tx = l.trim();
+      const m = /^(\d+\.|[a-zA-Z]\.|[ivxIVX]+\.|\([a-zA-Z0-9]+\)|[a-zA-Z]\)|•)\s+(.*)$/.exec(tx);
+      return { m: m ? m[1] : '', text: m ? m[2] : tx, lvl: Math.min(2, Math.floor(lead / 2)) };
+    });
+  });
+}
+async function rosterWordRender() {
+  rosterWordCollect();
+  const r = await fetch('../contracts/revital-logo.png');
+  const logo = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+  return window.ContractRenderer.renderContractPdf(rosterWordDraft, logo);
+}
+function rosterWordStatus(msg, err) {
+  const x = el('rwStatus'); if (!x) return;
+  x.textContent = msg || ''; x.style.color = err ? 'var(--color-error, #f68d5f)' : 'var(--color-success, #10b981)';
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  if (!t.matches) return;
+  if (t.matches('.roster-edit-wording-btn')) {
+    const entry = contractorEntries.find(x => x.id === t.getAttribute('data-id'));
+    const key = entry && rosterWordingKey(entry);
+    if (!key) return;
+    rosterWordEntry = entry;
+    rosterWordDraft = JSON.parse(JSON.stringify(entry.textTemplate || window.ContractRenderer.DEFAULT_TEMPLATES[key]));
+    let p = el('rosterWordPanel');
+    if (!p) { p = document.createElement('div'); p.id = 'rosterWordPanel'; el('contractorDocManager').appendChild(p); }
+    p.innerHTML = rosterWordHtml();
+    p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  if (!rosterWordDraft) return;
+  if (t.id === 'rwClose') { el('rosterWordPanel').remove(); rosterWordDraft = null; rosterWordEntry = null; }
+  else if (t.id === 'rwPreview') {
+    try { const out = await rosterWordRender(); window.open(URL.createObjectURL(new Blob([out.bytes], { type: 'application/pdf' })), '_blank'); rosterWordStatus(out.warnings.join(' ') || 'Preview opened in a new tab.', !!out.warnings.length); }
+    catch (err) { console.error(err); rosterWordStatus("Couldn't draw the preview: " + err.message, true); }
+  } else if (t.id === 'rwSave') {
+    t.disabled = true;
+    try {
+      rosterWordStatus('Drawing the contract...', false);
+      const out = await rosterWordRender();
+      if (out.warnings.length) throw new Error(out.warnings.join(' ') + ' Shorten the wording and try again.');
+      rosterWordStatus('Saving...', false);
+      const id = rosterWordEntry.id, tpl = JSON.parse(JSON.stringify(rosterWordDraft));
+      const key = await uploadBytesToR2(out.bytes, rosterWordEntry.filename || (rosterWordEntry.label + '.pdf'));
+      let oldKey = null;
+      await writeContractorEntry((list) => {
+        const i = list.findIndex(x => x.id === id);
+        if (i < 0) throw new Error('Document not found in the library');
+        oldKey = list[i].r2Key;
+        list[i] = { ...list[i], r2Key: key, uploadedAt: todayStr(), textTemplate: tpl, docusignAnchorTags: true, revitalAnchors: true, needsAnchorReview: false, anchorDetection: null, docCategory: 'contractor' };
+        return list;
+      });
+      if (oldKey && typeof deleteR2Object === 'function') deleteR2Object(oldKey, rosterWordEntry.label);
+      rosterWordStatus('Saved. The new wording is live with all DocuSign fields in place.', false);
+      await renderContractorDocManager();
+      rosterWordDraft = null; rosterWordEntry = null;
+    } catch (err) { console.error(err); rosterWordStatus("Couldn't save: " + err.message, true); }
+    finally { t.disabled = false; }
+  }
+});
 
 async function renderContractorDocManager() {
   const container = el('contractorDocManager');

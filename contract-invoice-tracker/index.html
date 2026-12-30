@@ -18,6 +18,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="../shared-contract-pdf-tools.js?v=3"></script>
+<script src="../shared-contract-renderer.js?v=5"></script>
+<script src="../shared-contract-templates.js?v=3"></script>
 <script src="../shared-dismissible-cards.js?v=1"></script>
 </head>
 <body>
@@ -200,6 +202,23 @@ Choose File
 <div id="anchorReviewStatus" style="font-size: 0.8rem; margin-top: 8px;"></div>
 </div>
 
+<!-- Wording editor: opens from "Edit wording" on a library contract that
+     has an editable text version (see shared-contract-renderer.js). Saving
+     redraws the PDF with every DocuSign field built in and replaces the
+     library file, so no markers ever need re-adding by hand. -->
+<div id="wordingEditorPanel" style="display:none; max-width: 760px; margin: 0 auto 24px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md, 10px); padding: 20px; position: relative;">
+<button type="button" id="wordingEditorCloseBtn" aria-label="Close" style="position: absolute; top: 14px; right: 14px; background: transparent; border: none; color: var(--text-muted); font-size: 1.1rem; line-height: 1; cursor: pointer;">&times;</button>
+<p style="font-size: 0.85rem; margin-bottom: 4px; padding-right: 24px;">Editing wording: "<strong id="wordingEditorLabel"></strong>"</p>
+<p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">Change any text, then Save. In a paragraph, a run of underscores (______) is a blank the signer types into on the DocuSign page; put <strong>**two asterisks**</strong> around text to make it bold. Checkbox choices go one per line. Dates, signature lines and header dates are added automatically.</p>
+<div id="wordingEditorBody"></div>
+<div style="display:flex; gap:8px; flex-wrap: wrap; align-items: center; margin-top: 14px;">
+<button class="download-pdf-btn" id="wordingEditorSaveBtn" type="button" style="padding: 10px 20px;">Save &amp; update the contract</button>
+<button class="btn-secondary" id="wordingEditorPreviewBtn" type="button" style="padding: 10px 20px;">Preview PDF</button>
+<button class="btn-secondary" id="wordingEditorResetBtn" type="button" style="padding: 10px 20px;">Reset to original wording</button>
+</div>
+<div id="wordingEditorStatus" style="font-size: 0.8rem; margin-top: 8px;"></div>
+</div>
+
 <div class="step-card tracker-controls">
 <div class="tracker-controls-row">
 <input type="text" id="newClientName" placeholder="Client / company name..." list="trackerClientOptions">
@@ -246,6 +265,6 @@ Choose File
 </main>
 
 <script src="../shared-number-format.js?v=1"></script>
-<script src="js/app.js?v=43"></script>
+<script src="js/app.js?v=46"></script>
 </body>
 </html>
