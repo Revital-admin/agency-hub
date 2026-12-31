@@ -1449,10 +1449,10 @@ function signerTextTab(def) {
     anchorString: `[[${def.t}]]`,
     anchorUnits: "pixels",
     anchorXOffset: "0",
-    anchorYOffset: String(def.y - 2),
+    anchorYOffset: String(def.y + 1),
     anchorIgnoreIfNotPresent: "true",
     width: String(def.w),
-    height: String(def.h || 18),
+    height: String(def.h || 15),
     font: "Helvetica",
     fontSize: "Size10",
     required: def.required ? "true" : "false"
@@ -1575,7 +1575,7 @@ async function handleDocusignSendEnvelope(request, env) {
         font: "Helvetica",
         fontSize: "Size10",
         ...(size ? { width: String(size[0]), height: String(size[1]) } : {}),
-        ...(token.startsWith("HDR_") ? { font: "Verdana", fontSize: "Size12", bold: "true", fontColor: "Black", width: "120", height: "26", anchorYOffset: "-17" } : {})
+        ...(token.startsWith("HDR_") ? { font: "Helvetica", fontSize: "Size12", bold: "true", fontColor: "Black", width: "108", height: "20", anchorYOffset: "-13" } : {})
       });
     }
   }

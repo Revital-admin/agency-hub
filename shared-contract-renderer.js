@@ -203,10 +203,10 @@
       }
       const startTop = lines.length === 1 ? 62 : 38;
       lines.slice(0, 3).forEach((ln, i) => centered(ln, fonts.bold, tSize, 283, startTop + i * (tSize + 20)));
-      centered('Effective Date', fonts.bold, 14, 543, 26);
-      centered('Expiration Date', fonts.bold, 14, 543, 69);
-      anchor(hdr.eff, 500, 51.6);
-      anchor(hdr.exp, 500, 95.6);
+      page.drawText('Effective Date', { x: 486, y: Y(26 + 11), size: 13, font: fonts.bold, color: black });
+      page.drawText('Expiration Date', { x: 486, y: Y(69 + 11), size: 13, font: fonts.bold, color: black });
+      anchor(hdr.eff, 486, 51.6);
+      anchor(hdr.exp, 486, 95.6);
       return CONTENT_TOP;
     }
 
