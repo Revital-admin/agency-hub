@@ -1409,6 +1409,7 @@ if (el('wordingEditorSaveBtn')) el('wordingEditorSaveBtn').addEventListener('cli
     entry.textTemplate = JSON.parse(JSON.stringify(wordingEditorDraft));
     entry.anchorCode = out.anchorCode || null;
     entry.anchorCounts = out.anchorCounts || null;
+    entry.anchorWidths = out.anchorWidths || null;
     // The renderer places every marker itself, so no detection/review step.
     entry.docusignAnchorTags = true;
     entry.revitalAnchors = true;
@@ -1730,6 +1731,7 @@ function resolveSelectedContractTemplate(value) {
       revitalAnchors: !!t.revitalAnchors,
       anchorCode: t.anchorCode || null,
       anchorCounts: t.anchorCounts || null,
+      anchorWidths: t.anchorWidths || null,
       docusignTemplateId: t.docusignTemplateId || null,
       docusignRoleName: t.docusignRoleName || null
     };
@@ -2626,7 +2628,7 @@ async function performDocusignSend(templates, soloMsa, fieldValues, docusignMode
           // Revital countersigns after the client, but only when every
           // selected document carries Revital signature anchors.
           countersign: templates.every(t => t.revitalAnchors),
-          anchorManifest: templates.filter(t => t.anchorCode && t.anchorCounts).map(t => ({ code: t.anchorCode, counts: t.anchorCounts })),
+          anchorManifest: templates.filter(t => t.anchorCode && t.anchorCounts).map(t => ({ code: t.anchorCode, counts: t.anchorCounts, widths: t.anchorWidths || undefined })),
           ...(guardian ? { guardian } : {}),
           fieldValues,
           docusignMode: mode,

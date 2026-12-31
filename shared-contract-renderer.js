@@ -168,9 +168,10 @@
     const CODE = /^HDR_E_/.test(hdr.eff || '') ? hdr.eff.slice(6) : 'MODEL';
     const anchorCounts = {};
     const NUMBERED = /^(C_BOX|R_BOX|S_PRINTED_NAME|S_TITLE|S_COMPANY|S_EMAIL|S_TAXID|R_PRINTED_NAME|R_TITLE|S_LINE_(S|M|L|XL)|S_CELL_(S|M|L))$/;
-    const anchor = (token, x, T) => {
+    const anchorWidths = {};
+    const anchor = (token, x, T, w) => {
       if (!token) return;
-      if (NUMBERED.test(token)) { anchorCounts[token] = (anchorCounts[token] || 0) + 1; token = token + '.' + CODE + '.' + anchorCounts[token]; }
+      if (NUMBERED.test(token)) { anchorCounts[token] = (anchorCounts[token] || 0) + 1; token = token + '.' + CODE + '.' + anchorCounts[token]; if (w) anchorWidths[token] = Math.max(24, Math.round(w)); }
       pageAnchors.push({ token, x, T });
     };
 
@@ -220,7 +221,7 @@
           anchor(it.def.token, x, base + 1.4);
         } else if (it.blank) {
           page.drawText(it.text, { x, y: Y(base), size, font: fonts.reg, color: black });
-          anchor(blankToken(it.w), x + 2, base + 1.4);
+          anchor(blankToken(it.w), x + 2, base + 1.4, it.w - 4);
         } else {
           page.drawText(it.text, { x, y: Y(base), size, font: it.bold ? fonts.bold : fonts.reg, color: black });
         }
@@ -308,7 +309,7 @@
           }
           if (cell.signer) {
             const tok = (cw - 8) < 90 ? 'S_CELL_S' : (cw - 8) < 150 ? 'S_CELL_M' : 'S_CELL_L';
-            anchor(tok, cx + 4, ty + h / 2 - 6);
+            anchor(tok, cx + 4, ty + h / 2 - 6, cw - 8);
           }
           if (cell.field) {
             const def = fieldDefs[cell.field] || {};
@@ -429,7 +430,7 @@
             for (let i = 0; i < b.count; i++) {
               const ly = y + 26 + i * 40;
               line(MARGIN_L + 30, MARGIN_R - 20, ly, 0.8);
-              anchor('S_LINE_XL', MARGIN_L + 32, ly + 0.8);
+              anchor('S_LINE_XL', MARGIN_L + 32, ly + 0.8, MARGIN_R - MARGIN_L - 54);
             }
             y += h; break;
           }
@@ -466,7 +467,7 @@
     });
     flushAnchors();
     const bytes = await doc.save();
-    return { bytes, warnings, pageCount: doc.getPageCount(), anchorCode: CODE, anchorCounts };
+    return { bytes, warnings, pageCount: doc.getPageCount(), anchorCode: CODE, anchorCounts, anchorWidths };
   }
 
   root.ContractRenderer = { DEFAULT_TEMPLATES, TEMPLATE_MATCHERS, renderContractPdf, blockHeight };

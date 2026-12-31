@@ -1452,7 +1452,7 @@ document.addEventListener('click', async (e) => {
         const i = list.findIndex(x => x.id === id);
         if (i < 0) throw new Error('Document not found in the library');
         oldKey = list[i].r2Key;
-        list[i] = { ...list[i], r2Key: key, uploadedAt: todayStr(), textTemplate: tpl, anchorCode: out.anchorCode || null, anchorCounts: out.anchorCounts || null, docusignAnchorTags: true, revitalAnchors: true, needsAnchorReview: false, anchorDetection: null, docCategory: 'contractor' };
+        list[i] = { ...list[i], r2Key: key, uploadedAt: todayStr(), textTemplate: tpl, anchorCode: out.anchorCode || null, anchorCounts: out.anchorCounts || null, anchorWidths: out.anchorWidths || null, docusignAnchorTags: true, revitalAnchors: true, needsAnchorReview: false, anchorDetection: null, docCategory: 'contractor' };
         return list;
       });
       if (oldKey && typeof deleteR2Object === 'function') deleteR2Object(oldKey, rosterWordEntry.label);
@@ -1735,7 +1735,7 @@ async function openSendAgreementPanel(memberId) {
   // reliably sent for signature yet, same rule Contract Library follows.
   const knownAvailable = CONTRACTOR_DOC_DEFS.map(def => ({ def, entry: findKnownContractorEntry(def) }))
     .filter(x => x.entry && x.entry.docusignAnchorTags)
-    .map(x => ({ key: x.def.key, label: x.entry.label, filename: x.entry.filename, r2Key: x.entry.r2Key, fields: x.def.fields, anchorCode: x.entry.anchorCode || null, anchorCounts: x.entry.anchorCounts || null }));
+    .map(x => ({ key: x.def.key, label: x.entry.label, filename: x.entry.filename, r2Key: x.entry.r2Key, fields: x.def.fields, anchorCode: x.entry.anchorCode || null, anchorCounts: x.entry.anchorCounts || null, anchorWidths: x.entry.anchorWidths || null }));
   const customAvailable = getCustomContractorEntries().filter(entry => entry.docusignAnchorTags).map(entry => ({
     key: 'custom:' + entry.id, label: entry.label, filename: entry.filename,
     r2Key: entry.r2Key, fields: []
@@ -1837,7 +1837,7 @@ async function performSendAgreement() {
         signerEmail: email,
         emailSubject: `Your Agreement with Revital Productions — ${member.memberName}`,
         fieldValues,
-        anchorManifest: sendAgreementSelectedDefs.filter(d => d.anchorCode && d.anchorCounts).map(d => ({ code: d.anchorCode, counts: d.anchorCounts })),
+        anchorManifest: sendAgreementSelectedDefs.filter(d => d.anchorCode && d.anchorCounts).map(d => ({ code: d.anchorCode, counts: d.anchorCounts, widths: d.anchorWidths || undefined })),
         ...(blankFields.length ? { blankFields } : {}),
         ...(blankCheckboxFields.length ? { blankCheckboxFields } : {})
       })

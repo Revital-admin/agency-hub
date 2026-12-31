@@ -1497,7 +1497,7 @@ function numberedAnchorTabs(manifest) {
           t.tabLabel = label;
           revText.push(t);
         } else if (defs[tok]) {
-          const t = signerTextTab({ ...defs[tok], t: label });
+          const t = signerTextTab({ ...defs[tok], t: label, w: (m.widths && Number(m.widths[label])) || defs[tok].w });
           t.tabLabel = label;
           text.push(t);
         }
