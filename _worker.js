@@ -1449,12 +1449,12 @@ function signerTextTab(def) {
     anchorString: `[[${def.t}]]`,
     anchorUnits: "pixels",
     anchorXOffset: "0",
-    anchorYOffset: String(def.y),
+    anchorYOffset: String(def.y - 2),
     anchorIgnoreIfNotPresent: "true",
     width: String(def.w),
-    height: "14",
+    height: String(def.h || 18),
     font: "Helvetica",
-    fontSize: "Size9",
+    fontSize: "Size10",
     required: def.required ? "true" : "false"
   };
 }
@@ -1568,14 +1568,14 @@ async function handleDocusignSendEnvelope(request, env) {
         anchorString: `[[${token}]]`,
         anchorUnits: "pixels",
         anchorXOffset: "2",
-        anchorYOffset: "-9",
+        anchorYOffset: "-11",
         anchorIgnoreIfNotPresent: "true",
         value: value.slice(0, 500),
         locked: "true",
         font: "Helvetica",
-        fontSize: "Size9",
+        fontSize: "Size10",
         ...(size ? { width: String(size[0]), height: String(size[1]) } : {}),
-        ...(token.startsWith("HDR_") ? { fontSize: "Size11", bold: "true", width: "92", height: "17", anchorYOffset: "-11" } : {})
+        ...(token.startsWith("HDR_") ? { font: "Verdana", fontSize: "Size12", bold: "true", fontColor: "Black", width: "120", height: "26", anchorYOffset: "-17" } : {})
       });
     }
   }
@@ -1687,7 +1687,7 @@ async function handleDocusignSendEnvelope(request, env) {
           tabs: {
             textTabs: [{
               anchorString: "[[G_RELATIONSHIP]]", anchorUnits: "pixels", anchorXOffset: "2", anchorYOffset: "-11",
-              anchorIgnoreIfNotPresent: "true", width: "170", height: "14", font: "Helvetica", fontSize: "Size9", required: "true"
+              anchorIgnoreIfNotPresent: "true", width: "170", height: "18", font: "Helvetica", fontSize: "Size10", required: "true"
             }],
             signHereTabs: [{ anchorString: "[[SIG_GUARDIAN]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
             dateSignedTabs: [{ anchorString: "[[DATE_GUARDIAN]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }]
