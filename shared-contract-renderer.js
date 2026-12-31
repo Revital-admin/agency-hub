@@ -162,7 +162,17 @@
       }));
       pageAnchors = [];
     }
-    const anchor = (token, x, T) => { if (token) pageAnchors.push({ token, x, T }); };
+    // Checkboxes and signer blanks get a unique anchor per occurrence
+    // (TOKEN.CODE.n). DocuSign links tabs that share a label, so one shared
+    // anchor made ticking one checkbox tick them all.
+    const CODE = /^HDR_E_/.test(hdr.eff || '') ? hdr.eff.slice(6) : 'MODEL';
+    const anchorCounts = {};
+    const NUMBERED = /^(C_BOX|R_BOX|S_LINE_(S|M|L|XL)|S_CELL_(S|M|L))$/;
+    const anchor = (token, x, T) => {
+      if (!token) return;
+      if (NUMBERED.test(token)) { anchorCounts[token] = (anchorCounts[token] || 0) + 1; token = token + '.' + CODE + '.' + anchorCounts[token]; }
+      pageAnchors.push({ token, x, T });
+    };
 
     function centered(text, f, size, cx, top) {
       const w = f.widthOfTextAtSize(text, size);
@@ -394,7 +404,7 @@
               if (checkShape === 'square') page.drawRectangle({ x: 53, y: Y(cy + 8.5), width: 17, height: 17, borderColor: black, borderWidth: 0.8 });
               else page.drawCircle({ x: 62, y: Y(cy), size: 8.5, borderColor: black, borderWidth: 0.8 });
               lines.forEach((ln, i) => drawWords(ln, 75, cy + 3.5 + i * LEAD, BODY));
-              anchor('C_BOX', 62 - 7, cy - 6);
+              anchor(b.rev ? 'R_BOX' : 'C_BOX', 62 - 7, cy - 6);
               y += ih;
             });
             y += 6; break;
@@ -456,7 +466,7 @@
     });
     flushAnchors();
     const bytes = await doc.save();
-    return { bytes, warnings, pageCount: doc.getPageCount() };
+    return { bytes, warnings, pageCount: doc.getPageCount(), anchorCode: CODE, anchorCounts };
   }
 
   root.ContractRenderer = { DEFAULT_TEMPLATES, TEMPLATE_MATCHERS, renderContractPdf, blockHeight };

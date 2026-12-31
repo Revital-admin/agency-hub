@@ -1472,6 +1472,36 @@ function standardSignerCheckboxTabs() {
 }
 
 
+
+// Numbered per-occurrence anchors (TOKEN.CODE.n) written by the Hub's contract
+// renderer. DocuSign links tabs that share a label (ticking one checkbox
+// ticked them all), so each checkbox/blank gets its own anchor and tab.
+function numberedAnchorTabs(manifest) {
+  const text = [], checks = [], revChecks = [];
+  if (!Array.isArray(manifest)) return { text, checks, revChecks };
+  const defs = {};
+  STANDARD_SIGNER_TEXT.forEach(d => { defs[d.t] = d; });
+  for (const m of manifest.slice(0, 40)) {
+    if (!m || !/^[A-Z0-9]{1,12}$/.test(m.code || "") || typeof m.counts !== "object" || !m.counts) continue;
+    for (const [tok, n] of Object.entries(m.counts)) {
+      const count = Math.min(Number(n) || 0, 80);
+      for (let i = 1; i <= count; i++) {
+        const label = `${tok}.${m.code}.${i}`;
+        if (tok === "R_BOX") {
+          revChecks.push({ anchorString: `[[${label}]]`, anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "0", anchorIgnoreIfNotPresent: "true", required: "false", tabLabel: label });
+        } else if (tok === "C_BOX") {
+          checks.push({ anchorString: `[[${label}]]`, anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "0", anchorIgnoreIfNotPresent: "true", required: "false", tabLabel: label });
+        } else if (defs[tok]) {
+          const t = signerTextTab({ ...defs[tok], t: label });
+          t.tabLabel = label;
+          text.push(t);
+        }
+      }
+    }
+  }
+  return { text, checks, revChecks };
+}
+
 async function handleDocusignSendEnvelope(request, env) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
@@ -1496,7 +1526,7 @@ async function handleDocusignSendEnvelope(request, env) {
     return jsonResponse({ error: `Server missing Docusign ${docusignMode}-mode secrets - set DOCUSIGN_INTEGRATION_KEY${suffix}, DOCUSIGN_USER_ID${suffix}, DOCUSIGN_ACCOUNT_ID${suffix}, and DOCUSIGN_PRIVATE_KEY${suffix}` }, 500);
   }
 
-  const { templateId, templateRoleName, signerName, signerEmail, emailSubject, documents, fieldValues, blankFields, blankCheckboxFields, recordId, clientName, countersign, guardian } = payload || {};
+  const { templateId, templateRoleName, signerName, signerEmail, emailSubject, documents, fieldValues, blankFields, blankCheckboxFields, recordId, clientName, countersign, guardian, anchorManifest } = payload || {};
   if (!signerName || !signerEmail) {
     return jsonResponse({ error: "signerName and signerEmail are required" }, 400);
   }
@@ -1596,6 +1626,7 @@ async function handleDocusignSendEnvelope(request, env) {
   }
 
   let envelopeBody;
+  const numbered = numberedAnchorTabs(anchorManifest);
 
   // Combined-envelope mode: two or more documents (or a single non-template
   // document) go out for signature in one envelope/one signing session.
@@ -1639,8 +1670,8 @@ async function handleDocusignSendEnvelope(request, env) {
           tabs: {
             signHereTabs: [{ anchorString: "[[SIG_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
             dateSignedTabs: [{ anchorString: "[[DATE_CLIENT]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }],
-            textTabs: [...textTabs, ...blankTextTabs, ...standardSignerTextTabs()],
-            checkboxTabs: [...blankCheckboxTabs, ...standardSignerCheckboxTabs()]
+            textTabs: [...textTabs, ...blankTextTabs, ...standardSignerTextTabs(), ...numbered.text],
+            checkboxTabs: [...blankCheckboxTabs, ...standardSignerCheckboxTabs(), ...numbered.checks]
           }
         }, ...(guardianSigner ? [{
           recipientId: "3",
@@ -1669,6 +1700,7 @@ async function handleDocusignSendEnvelope(request, env) {
           email: env.DOCUSIGN_COUNTERSIGNER_EMAIL || "admin@revitalproductions.com",
           tabs: {
             textTabs: standardRevitalTextTabs(),
+            ...(numbered.revChecks.length ? { checkboxTabs: numbered.revChecks } : {}),
             signHereTabs: [{ anchorString: "[[SIG_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
             dateSignedTabs: [{ anchorString: "[[DATE_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }]
           }
