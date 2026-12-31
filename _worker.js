@@ -1449,10 +1449,10 @@ function signerTextTab(def) {
     anchorString: `[[${def.t}]]`,
     anchorUnits: "pixels",
     anchorXOffset: "0",
-    anchorYOffset: String(def.y + 1),
+    anchorYOffset: String(def.y + 3),
     anchorIgnoreIfNotPresent: "true",
     width: String(def.w),
-    height: String(def.h || 15),
+    height: String(def.h || 13),
     font: "Helvetica",
     fontSize: "Size10",
     required: def.required ? "true" : "false"
@@ -1497,7 +1497,7 @@ function numberedAnchorTabs(manifest) {
           t.tabLabel = label;
           revText.push(t);
         } else if (defs[tok]) {
-          const t = signerTextTab({ ...defs[tok], t: label, w: (m.widths && Number(m.widths[label])) || defs[tok].w });
+          const t = signerTextTab({ ...defs[tok], t: label, w: m.widths && Number(m.widths[label]) ? Math.max(24, Number(m.widths[label]) - 8) : defs[tok].w });
           t.tabLabel = label;
           text.push(t);
         }
