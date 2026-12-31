@@ -2482,6 +2482,7 @@ function buildHeaderDateValues(templates, fieldValues) {
     else if (f.includes('statement of work') && f.includes('short')) { code = 'SOWS'; eff = 'SOW_DATE'; }
     else if (f.includes('contract renewal')) { code = 'RENEW'; eff = 'RENEWAL_START'; exp = 'RENEWAL_END'; }
     else if (f.includes('early termination')) { code = 'ET'; eff = 'AGREEMENT_DATE'; exp = 'TERMINATION_DATE'; }
+    else if (f.includes('model') && f.includes('property release')) { code = 'MODEL'; eff = 'EFFECTIVE_DATE'; exp = 'EXPIRATION_DATE'; }
     else if (f.includes('master service')) { code = 'MSA'; eff = 'EFFECTIVE_DATE'; }
     else if (f.includes('creative services')) { code = 'CSA'; eff = 'EFFECTIVE_DATE'; }
     else if (f.includes('tied to msa') || (f.includes('nda') && f.includes('msa'))) { code = 'NDAT'; eff = 'EFFECTIVE_DATE'; }

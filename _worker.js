@@ -1427,22 +1427,22 @@ const LOCKED_FIELD_SIZES = {
 // width/yOffset are in DocuSign's 72-dpi "pixels" (1 px = 1 pt on a Letter
 // page). yOffset lifts the box so it sits on the printed line.
 const STANDARD_SIGNER_TEXT = [
-  { t: "S_PRINTED_NAME", w: 170, y: -11, required: true },
-  { t: "S_TITLE", w: 170, y: -11 },
-  { t: "S_COMPANY", w: 170, y: -11 },
-  { t: "S_EMAIL", w: 170, y: -11 },
-  { t: "S_TAXID", w: 170, y: -11 },
-  { t: "S_LINE_S", w: 90, y: -11 },
-  { t: "S_LINE_M", w: 165, y: -11 },
-  { t: "S_LINE_L", w: 270, y: -11 },
-  { t: "S_LINE_XL", w: 440, y: -11 },
+  { t: "S_PRINTED_NAME", w: 170, y: -8, required: true },
+  { t: "S_TITLE", w: 170, y: -8 },
+  { t: "S_COMPANY", w: 170, y: -8 },
+  { t: "S_EMAIL", w: 170, y: -8 },
+  { t: "S_TAXID", w: 170, y: -8 },
+  { t: "S_LINE_S", w: 90, y: -8 },
+  { t: "S_LINE_M", w: 165, y: -8 },
+  { t: "S_LINE_L", w: 270, y: -8 },
+  { t: "S_LINE_XL", w: 440, y: -8 },
   { t: "S_CELL_S", w: 60, y: 0 },
   { t: "S_CELL_M", w: 110, y: 0 },
   { t: "S_CELL_L", w: 160, y: 0 }
 ];
 const STANDARD_REVITAL_TEXT = [
-  { t: "R_PRINTED_NAME", w: 170, y: -11, required: true },
-  { t: "R_TITLE", w: 170, y: -11 }
+  { t: "R_PRINTED_NAME", w: 170, y: -8, required: true },
+  { t: "R_TITLE", w: 170, y: -8 }
 ];
 function signerTextTab(def) {
   return {
@@ -1574,7 +1574,8 @@ async function handleDocusignSendEnvelope(request, env) {
         locked: "true",
         font: "Helvetica",
         fontSize: "Size9",
-        ...(size ? { width: String(size[0]), height: String(size[1]) } : {})
+        ...(size ? { width: String(size[0]), height: String(size[1]) } : {}),
+        ...(token.startsWith("HDR_") ? { fontSize: "Size11", bold: "true", width: "92", height: "17", anchorYOffset: "-11" } : {})
       });
     }
   }

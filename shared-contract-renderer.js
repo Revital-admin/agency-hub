@@ -203,10 +203,10 @@
       }
       const startTop = lines.length === 1 ? 62 : 38;
       lines.slice(0, 3).forEach((ln, i) => centered(ln, fonts.bold, tSize, 283, startTop + i * (tSize + 20)));
-      centered('Effective Date', fonts.reg, 10, 543, 26);
-      centered('Expiration Date', fonts.reg, 10, 543, 69);
-      anchor(hdr.eff, 503, 52.2);
-      anchor(hdr.exp, 503, 96.2);
+      centered('Effective Date', fonts.bold, 12, 543, 26);
+      centered('Expiration Date', fonts.bold, 12, 543, 69);
+      anchor(hdr.eff, 507, 52.2);
+      anchor(hdr.exp, 507, 96.2);
       return CONTENT_TOP;
     }
 
@@ -405,7 +405,7 @@
               if (checkShape === 'square') page.drawRectangle({ x: 53, y: Y(cy + 8.5), width: 17, height: 17, borderColor: black, borderWidth: 0.8 });
               else page.drawCircle({ x: 62, y: Y(cy), size: 8.5, borderColor: black, borderWidth: 0.8 });
               lines.forEach((ln, i) => drawWords(ln, 75, cy + 3.5 + i * LEAD, BODY));
-              anchor(b.rev ? 'R_BOX' : 'C_BOX', 62 - 7, cy - 6);
+              anchor(b.rev ? 'R_BOX' : 'C_BOX', 62 - 12.5, cy - 6 + 6.6);
               y += ih;
             });
             y += 6; break;
@@ -419,7 +419,7 @@
             }
             b.options.forEach(opt => {
               page.drawRectangle({ x, y: Y(base + 3), width: 11, height: 11, borderColor: black, borderWidth: 0.8 });
-              anchor('C_BOX', x - 1, base - 9);
+              anchor('C_BOX', x - 1 - 5.5, base - 9 + 6.6);
               x += 16;
               page.drawText(opt, { x, y: Y(base), size: 10.5, font: fonts.reg, color: black });
               x += fonts.reg.widthOfTextAtSize(opt, 10.5) + 18;
