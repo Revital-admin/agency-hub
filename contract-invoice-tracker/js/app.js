@@ -2581,6 +2581,11 @@ async function performDocusignSend(templates, soloMsa, fieldValues, docusignMode
   const mode = docusignMode === 'live' ? 'live' : 'test';
   const modeTag = mode === 'live' ? '' : '[TEST] ';
 
+  // Library files saved before the unique-marker update make every checkbox
+  // tick together. Warn before sending one of those.
+  const stale = (soloMsa ? [] : templates).filter(t => t.fetchUrl && t.fetchUrl.startsWith('/api/contracts/') && wordingTemplateKeyForEntry(t) && !t.anchorCounts);
+  if (stale.length && !confirm('These contracts have not been re-saved with Edit wording yet, so checkboxes may tick together:\n\n' + stale.map(t => '- ' + t.label).join('\n') + '\n\nSend anyway?')) return;
+
   sendContractDocusignBtn.disabled = true;
   sendContractDocusignBtn.textContent = templates.length > 1 ? 'Preparing documents...' : 'Sending for signature...';
   if (sendContractStatus) sendContractStatus.textContent = '';
