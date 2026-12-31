@@ -1745,6 +1745,13 @@ function resolveSelectedContractTemplate(value) {
    aren't present in whichever document(s) are actually being sent are
    silently ignored by Docusign, so one merged field list safely covers a
    combined send of several contract types at once. */
+// Auto SOW reference: SOW-<client initials>-YYYYMMDD, e.g. SOW-HT-20261230.
+function sowRefFor(record) {
+  const name = (record && record.clientName) || '';
+  const initials = name.split(/[^A-Za-z0-9]+/).filter(w => w && !/^(the|and|of|llc|inc)$/i.test(w)).map(w => w[0]).join('').toUpperCase().slice(0, 4) || 'CL';
+  return 'SOW-' + initials + '-' + todayStr().replace(/-/g, '');
+}
+
 const CONTRACT_FIELD_SCHEMA = {
   'Creative Services Agreement - Revital Productions.pdf': [
     { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
@@ -1791,7 +1798,7 @@ const CONTRACT_FIELD_SCHEMA = {
   // Added Dec 2026: logo + fill-in markers baked into these library PDFs.
   'Early Termination Agreement - Revital Productions.pdf': [
     { token: 'AGREEMENT_DATE', label: 'Agreement Date', default: () => todayStr() },
-    { token: 'CLIENT_NAME', label: 'Client Company', default: () => (r) => r && r.clientName },
+    { token: 'CLIENT_NAME', label: 'Client Company', default: (r) => r && r.clientName },
     { token: 'ORIGINAL_SOW_DATE', label: 'Original SOW Date', default: () => '' },
     { token: 'SOW_REFERENCE', label: 'SOW Reference #', default: () => '' },
     { token: 'ORIGINAL_END_DATE', label: 'Original End Date', default: () => '' },
@@ -1817,7 +1824,7 @@ const CONTRACT_FIELD_SCHEMA = {
   ],
   'White-Label & Agency Partner Agreement - Revital Productions.pdf': [
     { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
-    { token: 'PARTNER_NAME', label: 'Partner Name', default: () => (r) => r && r.clientName },
+    { token: 'PARTNER_NAME', label: 'Partner Name', default: (r) => r && r.clientName },
     { token: 'PARTNER_ADDRESS', label: 'Partner Address', default: () => '' },
     { token: 'WHITE_LABEL_PERCENT', label: 'White-Label Rate (% below retail)', default: () => '' },
     { token: 'REFERRAL_PERCENT', label: 'Referral Fee (%)', default: () => '' },
@@ -1829,7 +1836,7 @@ const CONTRACT_FIELD_SCHEMA = {
   ],
   'Advertising Account Authorization - Revital Productions.pdf': [
     { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
-    { token: 'CLIENT_NAME', label: 'Client Name', default: () => (r) => r && r.clientName },
+    { token: 'CLIENT_NAME', label: 'Client Name', default: (r) => r && r.clientName },
     { token: 'CLIENT_ADDRESS', label: 'Client Address', default: () => '' },
     { token: 'MONTHLY_AD_SPEND', label: 'Total Approved Monthly Ad Spend ($)', default: () => '' },
     { token: 'SPEND_THRESHOLD', label: 'Spend Increase Threshold ($)', default: () => '' },
@@ -1837,7 +1844,7 @@ const CONTRACT_FIELD_SCHEMA = {
   ],
   'Contract Renewal Agreement - Revital Productions.pdf': [
     { token: 'AGREEMENT_DATE', label: 'Agreement Date', default: () => todayStr() },
-    { token: 'CLIENT_NAME', label: 'Client Company', default: () => (r) => r && r.clientName },
+    { token: 'CLIENT_NAME', label: 'Client Company', default: (r) => r && r.clientName },
     { token: 'ORIGINAL_SOW_DATE', label: 'Original SOW Date', default: () => '' },
     { token: 'SOW_REFERENCE', label: 'SOW Reference #', default: () => '' },
     { token: 'RENEWAL_START', label: 'Renewal Start Date', default: () => '' },
@@ -1856,19 +1863,19 @@ const CONTRACT_FIELD_SCHEMA = {
   ],
   'Statement of Work (Long Term) - Revital Productions.pdf': [
     { token: 'SOW_DATE', label: 'SOW Date', default: () => todayStr() },
-    { token: 'SOW_REFERENCE', label: 'SOW Reference #', default: () => '' },
+    { token: 'SOW_REFERENCE', label: 'SOW Reference # (auto - edit if needed)', default: (r) => sowRefFor(r) },
     { token: 'PROPOSAL_REFERENCE', label: 'Proposal Reference', default: () => '' },
     { token: 'PROPOSAL_DATE', label: 'Proposal Date', default: () => '' },
     { token: 'START_DATE', label: 'Contract Start Date', default: () => '' },
     { token: 'END_DATE', label: 'Contract End Date', default: () => '' },
-    { token: 'CLIENT_NAME', label: 'Client Name', default: () => (r) => r && r.clientName },
+    { token: 'CLIENT_NAME', label: 'Client Name', default: (r) => r && r.clientName },
     { token: 'MONTHLY_RETAINER', label: 'Monthly Retainer ($)', default: () => '' },
     { token: 'SETUP_FEE', label: 'One-Time Setup Fee ($)', default: () => '' },
     { token: 'PARISH', label: 'Governing Parish (Louisiana)', default: () => '' }
   ],
   'Statement of Work (Short Term) - Revital Productions.pdf': [
     { token: 'SOW_DATE', label: 'SOW Date', default: () => todayStr() },
-    { token: 'SOW_REFERENCE', label: 'SOW #', default: () => '' },
+    { token: 'SOW_REFERENCE', label: 'SOW # (auto - edit if needed)', default: (r) => sowRefFor(r) },
     { token: 'PROPOSAL_DATE', label: 'Proposal Date', default: () => '' },
     { token: 'START_DATE', label: 'Start Date', default: () => '' },
     { token: 'MONTHLY_RETAINER', label: 'Monthly Retainer ($)', default: () => '' },
@@ -1877,7 +1884,7 @@ const CONTRACT_FIELD_SCHEMA = {
   ],
   'Non-Solicitation Agreement - Revital Productions.pdf': [
     { token: 'EFFECTIVE_DATE', label: 'Effective Date', default: () => todayStr() },
-    { token: 'INDIVIDUAL_NAME', label: 'Individual Name', default: () => (r) => r && r.clientName },
+    { token: 'INDIVIDUAL_NAME', label: 'Individual Name', default: (r) => r && r.clientName },
     { token: 'INDIVIDUAL_ADDRESS', label: 'Individual Address', default: () => '' },
     { token: 'NONSOLICIT_MONTHS', label: 'Non-Solicit Period After Termination (months)', default: () => '' }
   ],
