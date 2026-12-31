@@ -1363,7 +1363,7 @@ function rosterWordingKey(entry) {
   let best = null, n = 0;
   (window.ContractRenderer.TEMPLATE_MATCHERS || []).forEach(m => {
     const t = m.all || [];
-    if (t.length && t.every(x => hay.includes(x)) && t.length > n) { best = m.key; n = t.length; }
+    if (t.length && t.every(x => hay.replace(/[^a-z0-9]+/g, ' ').includes(x.replace(/[^a-z0-9]+/g, ' '))) && t.length > n) { best = m.key; n = t.length; }
   });
   return best;
 }

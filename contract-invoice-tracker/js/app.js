@@ -1234,7 +1234,7 @@ function wordingTemplateKeyForEntry(entry) {
   let best = null, bestN = 0;
   (window.ContractRenderer.TEMPLATE_MATCHERS || []).forEach(m => {
     const terms = m.all || [];
-    if (terms.length && terms.every(x => hay.includes(x)) && terms.length > bestN) { best = m.key; bestN = terms.length; }
+    if (terms.length && terms.every(x => (' ' + hay.replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + x.replace(/[^a-z0-9]+/g, ' ') + ' ') || (' ' + hay.replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + x.replace(/[^a-z0-9]+/g, ' '))) && terms.length > bestN) { best = m.key; bestN = terms.length; }
   });
   return best;
 }
