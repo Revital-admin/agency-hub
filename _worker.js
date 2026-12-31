@@ -1477,10 +1477,11 @@ function standardSignerCheckboxTabs() {
 // renderer. DocuSign links tabs that share a label (ticking one checkbox
 // ticked them all), so each checkbox/blank gets its own anchor and tab.
 function numberedAnchorTabs(manifest) {
-  const text = [], checks = [], revChecks = [];
-  if (!Array.isArray(manifest)) return { text, checks, revChecks };
-  const defs = {};
+  const text = [], checks = [], revChecks = [], revText = [];
+  if (!Array.isArray(manifest)) return { text, checks, revChecks, revText };
+  const defs = {}, revDefs = {};
   STANDARD_SIGNER_TEXT.forEach(d => { defs[d.t] = d; });
+  STANDARD_REVITAL_TEXT.forEach(d => { revDefs[d.t] = d; });
   for (const m of manifest.slice(0, 40)) {
     if (!m || !/^[A-Z0-9]{1,12}$/.test(m.code || "") || typeof m.counts !== "object" || !m.counts) continue;
     for (const [tok, n] of Object.entries(m.counts)) {
@@ -1491,6 +1492,10 @@ function numberedAnchorTabs(manifest) {
           revChecks.push({ anchorString: `[[${label}]]`, anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "0", anchorIgnoreIfNotPresent: "true", required: "false", tabLabel: label });
         } else if (tok === "C_BOX") {
           checks.push({ anchorString: `[[${label}]]`, anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "0", anchorIgnoreIfNotPresent: "true", required: "false", tabLabel: label });
+        } else if (revDefs[tok]) {
+          const t = signerTextTab({ ...revDefs[tok], t: label });
+          t.tabLabel = label;
+          revText.push(t);
         } else if (defs[tok]) {
           const t = signerTextTab({ ...defs[tok], t: label });
           t.tabLabel = label;
@@ -1499,7 +1504,7 @@ function numberedAnchorTabs(manifest) {
       }
     }
   }
-  return { text, checks, revChecks };
+  return { text, checks, revChecks, revText };
 }
 
 async function handleDocusignSendEnvelope(request, env) {
@@ -1699,7 +1704,7 @@ async function handleDocusignSendEnvelope(request, env) {
           name: env.DOCUSIGN_COUNTERSIGNER_NAME || "Revital Productions",
           email: env.DOCUSIGN_COUNTERSIGNER_EMAIL || "admin@revitalproductions.com",
           tabs: {
-            textTabs: standardRevitalTextTabs(),
+            textTabs: [...standardRevitalTextTabs(), ...numbered.revText],
             ...(numbered.revChecks.length ? { checkboxTabs: numbered.revChecks } : {}),
             signHereTabs: [{ anchorString: "[[SIG_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-26", anchorIgnoreIfNotPresent: "true" }],
             dateSignedTabs: [{ anchorString: "[[DATE_REVITAL]]", anchorUnits: "pixels", anchorXOffset: "0", anchorYOffset: "-14", anchorIgnoreIfNotPresent: "true" }]

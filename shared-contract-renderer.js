@@ -167,7 +167,7 @@
     // anchor made ticking one checkbox tick them all.
     const CODE = /^HDR_E_/.test(hdr.eff || '') ? hdr.eff.slice(6) : 'MODEL';
     const anchorCounts = {};
-    const NUMBERED = /^(C_BOX|R_BOX|S_LINE_(S|M|L|XL)|S_CELL_(S|M|L))$/;
+    const NUMBERED = /^(C_BOX|R_BOX|S_PRINTED_NAME|S_TITLE|S_COMPANY|S_EMAIL|S_TAXID|R_PRINTED_NAME|R_TITLE|S_LINE_(S|M|L|XL)|S_CELL_(S|M|L))$/;
     const anchor = (token, x, T) => {
       if (!token) return;
       if (NUMBERED.test(token)) { anchorCounts[token] = (anchorCounts[token] || 0) + 1; token = token + '.' + CODE + '.' + anchorCounts[token]; }
