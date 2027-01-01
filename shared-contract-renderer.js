@@ -110,7 +110,7 @@
 
   function signatureHeight(b) {
     const colH = (col) => col.rows.reduce((s, r) => s + (/date$/.test(r.kind) ? 34 : 38), 0);
-    return 46 + Math.max(colH(b.left), colH(b.right));
+    return 58 + Math.max(colH(b.left), colH(b.right));
   }
 
   function blockHeight(b, fonts, fieldDefs) {
@@ -271,8 +271,8 @@
           ry += isDate ? 34 : 38;
         });
       };
-      drawCol(b.left, lw, lc, y + 46);
-      drawCol(b.right, rw, rc, y + 46);
+      drawCol(b.left, lw, lc, y + 58);
+      drawCol(b.right, rw, rc, y + 58);
       return y + signatureHeight(b);
     }
 
