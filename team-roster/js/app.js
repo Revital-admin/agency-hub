@@ -1426,7 +1426,9 @@ document.addEventListener('click', async (e) => {
     const key = entry && rosterWordingKey(entry);
     if (!key) return;
     rosterWordEntry = entry;
-    rosterWordDraft = JSON.parse(JSON.stringify(entry.textTemplate || window.ContractRenderer.DEFAULT_TEMPLATES[key]));
+    const defT = window.ContractRenderer.DEFAULT_TEMPLATES[key];
+    rosterWordDraft = JSON.parse(JSON.stringify(entry.textTemplate || defT));
+    if (entry.textTemplate && defT) { rosterWordDraft.hdr = defT.hdr; rosterWordDraft.fields = defT.fields; rosterWordDraft.checkShape = defT.checkShape; }
     let p = el('rosterWordPanel');
     if (!p) { p = document.createElement('div'); p.id = 'rosterWordPanel'; el('contractorDocManager').appendChild(p); }
     p.innerHTML = rosterWordHtml();

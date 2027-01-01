@@ -1251,8 +1251,12 @@ function setWordingStatus(msg, isError) {
 
 function wordingDraftFor(entry) {
   const key = wordingTemplateKeyForEntry(entry);
-  const src = entry.textTemplate || window.ContractRenderer.DEFAULT_TEMPLATES[key];
-  return JSON.parse(JSON.stringify(src));
+  const def = window.ContractRenderer.DEFAULT_TEMPLATES[key];
+  const out = JSON.parse(JSON.stringify(entry.textTemplate || def));
+  // A template saved earlier keeps your wording but picks up structural
+  // updates (header date markers, field list, checkbox shape).
+  if (entry.textTemplate && def) { out.hdr = def.hdr; out.fields = def.fields; out.checkShape = def.checkShape; }
+  return out;
 }
 
 function renderWordingEditorForm() {
