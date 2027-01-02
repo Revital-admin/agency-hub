@@ -1568,12 +1568,12 @@ async function handleDocusignSendEnvelope(request, env) {
         anchorString: `[[${token}]]`,
         anchorUnits: "pixels",
         anchorXOffset: "2",
-        anchorYOffset: "-8",
+        anchorYOffset: "-7",
         anchorIgnoreIfNotPresent: "true",
         value: value.slice(0, 500),
         locked: "true",
         font: "Helvetica",
-        fontSize: "Size10",
+        fontSize: "Size11",
         ...(size ? { width: String(size[0]), height: String(size[1]) } : {}),
         ...(token.startsWith("HDR_") ? { font: "Helvetica", fontSize: "Size12", bold: "true", fontColor: "Black", width: "108", height: "20", anchorYOffset: "-4" } : {})
       });
